@@ -960,7 +960,7 @@
 }
 
 /* ============================================================
-   ACCOUNTS DASHBOARD — CSS GRID LAYOUT (div1-div11)
+   ACCOUNTS DASHBOARD — CSS GRID LAYOUT (div1-div13)
    Professional responsive design for all devices
    ============================================================ */
 
@@ -1098,7 +1098,7 @@
 .Account .div5 { grid-column: 2; grid-row: 3; }
 .Account .div6 { grid-column: 3; grid-row: 3; }
 
-/* div7-div11: Chart Panels - Full Width Stacking */
+/* div7-div13: Chart Panels - Full Width Stacking */
 .Account .div7 { grid-column: 1 / -1; grid-row: 4; }
 .Account .div8 { grid-column: 1 / -1; grid-row: 5; }
 .Account .div9 { grid-column: 1 / 3; grid-row: 6; }
@@ -1452,10 +1452,12 @@
   .Account .div10 { grid-column: 1 / -1; grid-row: 7; min-width: 0; }
   .Account .div11 { grid-column: 1 / -1; grid-row: 8; min-width: 0; }
   .Account .div12 { grid-column: 1 / -1; grid-row: 9; min-width: 0; }
+  .Account .div13 { grid-column: 1 / -1; grid-row: 10; min-width: 0; }
   .Account .div7 .chart-box,
   .Account .div9 .chart-box,
   .Account .div10 .chart-box,
-  .Account .div11 .chart-box {
+  .Account .div11 .chart-box,
+  .Account .div13 .chart-box {
     min-height: 200px;
   }
   .Account .div8 .acc-table-wrap {
@@ -1796,14 +1798,16 @@
   .Account .div8,
   .Account .div9,
   .Account .div10,
-  .Account .div11 {
+  .Account .div11,
+  .Account .div13 {
     min-width: 0;
   }
   .Account .div7 .chart-box,
   .Account .div9 .chart-box,
   .Account .div10 .chart-box,
   .Account .div11 .chart-box,
-  .Account .div12 .chart-box {
+  .Account .div12 .chart-box,
+  .Account .div13 .chart-box {
     min-height: 180px;
   }
   .Account .div8 .acc-table-wrap {
@@ -1982,14 +1986,16 @@
   .Account .div8,
   .Account .div9,
   .Account .div10,
-  .Account .div11 {
+  .Account .div11,
+  .Account .div13 {
     min-width: 0;
   }
   .Account .div7 .chart-box,
   .Account .div9 .chart-box,
   .Account .div10 .chart-box,
   .Account .div11 .chart-box,
-  .Account .div12 .chart-box {
+  .Account .div12 .chart-box,
+  .Account .div13 .chart-box {
     min-height: 160px;
   }
   .Account .div8 .acc-table-wrap {
@@ -2168,14 +2174,16 @@
   .Account .div8,
   .Account .div9,
   .Account .div10,
-  .Account .div11 {
+  .Account .div11,
+  .Account .div13 {
     min-width: 0;
   }
   .Account .div7 .chart-box,
   .Account .div9 .chart-box,
   .Account .div10 .chart-box,
   .Account .div11 .chart-box,
-  .Account .div12 .chart-box {
+  .Account .div12 .chart-box,
+  .Account .div13 .chart-box {
     min-height: 140px;
   }
   .Account .div8 .acc-table-wrap {
@@ -2254,7 +2262,8 @@
   .Account .div9 .chart-box,
   .Account .div10 .chart-box,
   .Account .div11 .chart-box,
-  .Account .div12 .chart-box {
+  .Account .div12 .chart-box,
+  .Account .div13 .chart-box {
     min-height: 150px;
     max-height: 200px;
   }
@@ -4145,13 +4154,17 @@ html, body { overflow-x: hidden; }
     padding: 10px 8px;
   }
   .ms-panel .acc-table th:nth-child(1),
-  .ms-panel .acc-table td:nth-child(1) { width: 40%; }
+  .ms-panel .acc-table td:nth-child(1) { width: 27%; }
   .ms-panel .acc-table th:nth-child(2),
-  .ms-panel .acc-table td:nth-child(2) { width: 16%; }
+  .ms-panel .acc-table td:nth-child(2) { width: 13%; }
   .ms-panel .acc-table th:nth-child(3),
-  .ms-panel .acc-table td:nth-child(3) { width: 22%; }
+  .ms-panel .acc-table td:nth-child(3) { width: 12%; }
   .ms-panel .acc-table th:nth-child(4),
-  .ms-panel .acc-table td:nth-child(4) { width: 22%; }
+  .ms-panel .acc-table td:nth-child(4) { width: 20%; }
+  .ms-panel .acc-table th:nth-child(5),
+  .ms-panel .acc-table td:nth-child(5) { width: 14%; }
+  .ms-panel .acc-table th:nth-child(6),
+  .ms-panel .acc-table td:nth-child(6) { width: 14%; }
 }
 
 /* --- 4. Mobile (≤640px): keep swipe + pinned name, contained --- */

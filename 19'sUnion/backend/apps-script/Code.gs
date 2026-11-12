@@ -20,13 +20,9 @@
  *   GET  /exec?tab=NetProfit     (tab name or JSON key, case-insensitive)
  *   -> [ {...}, {...} ]
  *
- * MEMBER UNLOCK (POST, JSON body, NO write token required — own rate limit):
- *   { "action":"unlockMember", "member_id":"M003", "pass":"<MEMBER_PASS>" }
- *   -> { ok:true, member:{ member_id, name, phone, email, ... } }
- *   Wrong pass / unknown member / too many attempts -> { ok:false, ... }
- *   (The 'Members' tab is NEVER included in doGet output.)
- *   NOTE: never paste a real member pass into this file or any other file
- *   committed to the repo — real passes live only in the private sheet.
+ * MEMBER DIRECTORY (POST): returns photo/name/member ID only.
+ * OWNER PROFILE ACCESS (POST): requires owner pass + separate key.
+ *   (The dedicated MemberDetails tab is NEVER included in doGet output.)
  *
  * WRITE (POST, JSON body; send header Content-Type: text/plain;charset=utf-8
  *        to avoid the CORS preflight — Apps Script accepts it anyway):
@@ -53,6 +49,12 @@
 
 var SPREADSHEET_ID = '14sStv62NQfcCTBySZDD9Wx5g1LQLXZJhC4VGF8uRVcU';
 
+// Member PII is kept in a separate, restricted workbook. Financial tabs
+// continue to use SPREADSHEET_ID above.
+var MEMBER_SPREADSHEET_ID = '1RHoYEbDJHHm86ARZGqbmWXIv_GGVrR7gKQP5hKLVm1I';
+var MEMBER_SHEET_NAME = 'MemberDetails';
+var MEMBER_HEADER_ROW = 4;
+
 // WRITE TOKEN — SECURITY
 // The secret is intentionally NOT stored in this file, so the code stays
 // safe to keep in a repository. Configure it once:
@@ -63,8 +65,8 @@ var SPREADSHEET_ID = '14sStv62NQfcCTBySZDD9Wx5g1LQLXZJhC4VGF8uRVcU';
 // Every write request must send it as "token".
 
 // tab name (as in the spreadsheet) -> JSON key returned to clients
-// NOTE: 'Members' (photo/name/id/pass/PII) is NEVER returned by doGet —
-// unlocks happen only through the POST unlockMember / viewAllMembers actions below.
+// Member PII is NEVER returned by doGet. The public directory and owner-only
+// profile action are handled separately in doPost.
 var TAB_MAP = [
   ['Summary',       'Summary'],
   ['CurrentStatus', 'CurrentStatus'],
@@ -75,39 +77,21 @@ var TAB_MAP = [
   ['Payments',      'Payments']
 ];
 
-// ===== AUTHORIZED VIEWERS & OWNER CONFIGURATION =====
-// Configure these ONCE in Apps Script editor > Project Settings > Script Properties:
-//   AUTHORIZED_VIEWERS : comma-separated Member IDs allowed to view ALL member PII
-//                        (example: M001,M002,M003,M004,M005,M006,M007,M008,M009,M010,M011)
+// ===== OWNER CONFIGURATION =====
+// Configure these in Apps Script editor > Project Settings > Script Properties:
 //   OWNER_MEMBER_ID    : the single Member ID who can edit data (INSERT/UPDATE/DELETE)
 //   WRITE_TOKEN        : secret required for all write operations (owner only)
-//   MEMBER_UNLOCK_PASS_HASH: legacy global fallback hash (optional, used if a member
-//                            has no PassHash cell in the sheet)
-function getAuthorizedViewers_() {
-  var prop = PropertiesService.getScriptProperties().getProperty('AUTHORIZED_VIEWERS');
-  if (!prop) return [];
-  return prop.split(',').map(function (id) { return String(id).trim().toUpperCase(); }).filter(Boolean);
-}
+// Owner authentication peppers and verifier properties are initialized by the
+// setup helpers below. All-profile reads are reserved for owner credentials.
 
 function getOwnerMemberId_() {
   return PropertiesService.getScriptProperties().getProperty('OWNER_MEMBER_ID') || '';
-}
-
-function isAuthorizedViewer_(memberId) {
-  var viewers = getAuthorizedViewers_();
-  var upper = String(memberId || '').trim().toUpperCase();
-  return viewers.indexOf(upper) >= 0;
 }
 
 function isOwner_(memberId) {
   var upper = String(memberId || '').trim().toUpperCase();
   return upper === getOwnerMemberId_();
 }
-
-// Rate limiting for the unlockMember action (per IP + member) so a leaked
-// endpoint URL cannot be brute-forced for passes or member PII.
-var UNLOCK_MAX_ATTEMPTS = 8;
-var UNLOCK_WINDOW_MS = 10 * 60 * 1000;
 
 // Descriptions matching this are expenses -> returned as negative amounts
 var EXPENSE_PATTERN = /charge|expense|cost|fee|loss|withdraw/i;
@@ -175,25 +159,19 @@ function doPost(e) {
 
     // Explicit action whitelist — anything not listed is rejected
     var ALLOWED_ACTIONS = [
-      'unlockmember', 'memberdirectory', 'viewallmembers',
+      'memberdirectory', 'ownerviewallmembers',
       'insert', 'update', 'delete'
     ];
     if (ALLOWED_ACTIONS.indexOf(action) < 0) {
       return json_({ ok: false, error: 'Unknown action' });
     }
 
-    // unlockMember has its own rate limit, NOT the write token — members
-    // must unlock with only their member pass, never the admin secret.
-    // This branch MUST come before the write-token gate below, otherwise
-    // every unlock request is rejected as "Invalid or missing token".
-    if (action === 'unlockmember') return json_(unlockMember_(body, e));
-
     // Public directory: photo + name + member id only. No PII.
     if (action === 'memberdirectory') return json_(memberDirectory_());
 
-    // Authorized viewer: view ALL member details (PII) — read only.
-    // Requires valid personal pass + membership in AUTHORIZED_VIEWERS list.
-    if (action === 'viewallmembers') return json_(viewAllMembers_(body, e));
+    // Full member details are returned only to the owner after both owner
+    // credentials are verified server-side.
+    if (action === 'ownerviewallmembers') return json_(ownerViewAllMembers_(body));
 
     if (!tokenMatches_(body.token)) {
       return json_({ ok: false, error: 'Invalid or missing token' });
@@ -297,223 +275,160 @@ function writeDelete_(body) {
   return { ok: true, removed: removed };
 }
 
-/** Public, non-sensitive member directory: photo + name + member id only.
- *  No pass, no phone/email/NID/address — those are released one member at a
- *  time by unlockMember_ after the correct pass is supplied. */
-function memberDirectory_() {
-  var sheet = findSheet_('Members');
-  if (!sheet) throw new Error('Members tab not configured');
+/** Returns the dedicated member-data sheet and its row-4 header table. */
+function readMemberTable_() {
+  var ss = SpreadsheetApp.openById(MEMBER_SPREADSHEET_ID);
+  var sheet = ss.getSheetByName(MEMBER_SHEET_NAME);
+  if (!sheet) throw new Error('Member details tab not configured');
   var grid = sheet.getDataRange().getValues();
-  if (grid.length < 2) return { ok: true, members: [] };
-  var headers = grid[0].map(function (h) { return String(h).trim(); });
+  var headerIndex = MEMBER_HEADER_ROW - 1;
+  if (grid.length <= headerIndex) throw new Error('Member details headers are missing');
+  var headers = grid[headerIndex].map(function (h) { return String(h || '').trim(); });
   var idIdx = findColumnLoose_(headers, ['Member Id', 'Member ID', 'ID', 'Member Code']);
   var nameIdx = findColumnLoose_(headers, ['Full Name', 'Member Name', 'Name']);
-  var photoIdx = findColumnLoose_(headers, ['Photos', 'Photo', 'Photo URL']);
-  if (idIdx < 0 || nameIdx < 0) throw new Error('Members tab needs "Member Id" and "Full Name" columns');
+  if (idIdx < 0 || nameIdx < 0) throw new Error('Member details sheet requires Member ID and Full Name columns');
+  var rows = grid.slice(headerIndex + 1);
+  var seen = {};
+  rows.forEach(function (row) {
+    var id = String(row[idIdx] || '').trim().toUpperCase();
+    if (!id) return;
+    if (seen[id]) throw new Error('Duplicate member ID in member details sheet');
+    seen[id] = true;
+  });
+  return { sheet: sheet, headers: headers, rows: rows, idIdx: idIdx, nameIdx: nameIdx };
+}
 
+/** Public directory: photo, name and member ID only. */
+function memberDirectory_() {
+  var table = readMemberTable_();
+  var photoIdx = findColumnLoose_(table.headers, ['Photos', 'Photo', 'Photo URL']);
   var members = [];
-  for (var r = 1; r < grid.length; r++) {
-    var id = String(grid[r][idIdx] === null || grid[r][idIdx] === undefined ? '' : grid[r][idIdx]).trim();
-    if (!id) continue;
-    var entry = { member_id: id, name: String(grid[r][nameIdx] || '').trim() };
-    if (photoIdx >= 0) entry.photo = serialize_(grid[r][photoIdx]);
+  table.rows.forEach(function (row) {
+    var id = String(row[table.idIdx] || '').trim();
+    var name = String(row[table.nameIdx] || '').trim();
+    if (!id || !name) return;
+    var entry = { member_id: id, name: name };
+    if (photoIdx >= 0) entry.photo = serialize_(row[photoIdx]);
     members.push(entry);
-  }
+  });
   return { ok: true, members: members };
 }
 
-
-/* ========================= MEMBER UNLOCK & AUTHORIZED VIEWERS =========================
- * SECURITY MODEL (3 tiers):
- * 1. PUBLIC (no pass): memberDirectory_ -> photo + name + member_id ONLY (no PII)
- * 2. MEMBER SELF-UNLOCK: unlockMember_ -> verify personal pass -> returns own profile only
- * 3. AUTHORIZED VIEWER (11 members): viewAllMembers_ -> verify personal pass +
- *    membership in AUTHORIZED_VIEWERS list -> returns ALL member PII (READ-ONLY)
- * 4. OWNER (1 person): WRITE_TOKEN + OWNER_MEMBER_ID -> can INSERT/UPDATE/DELETE
- *
- * All passes stored as SHA-256 hashes. Never plain text. Never in frontend code.
- * Rate limited: 8 attempts per (IP + member) per 10 minutes.
+/* ========================= OWNER-ONLY PROFILE ACCESS ========================
+ * Public visitors receive only the directory fields above. One owner pass and
+ * one separate owner key are verified server-side before any profile details
+ * are returned. There is no per-member login or pass verifier.
  */
-
-/** Returns the expected SHA-256 hex hash of the legacy global unlock pass.
- *  Configured via Script Properties key: MEMBER_UNLOCK_PASS_HASH.
- *  Used only as a fallback when a member row has no PassHash cell.
- */
-function getUnlockPassHash_() {
-  var hash = PropertiesService.getScriptProperties().getProperty('MEMBER_UNLOCK_PASS_HASH');
-  if (!hash || hash.length < 8) {
-    throw new Error('MEMBER_UNLOCK_PASS_HASH is not configured in Script Properties — unlocks are disabled.');
-  }
-  return hash;
-}
-
-/** Hex-encodes a byte array (Utilities.computeDigest output). */
 function digestToHex_(bytes) {
-  return bytes.map(function (x) {
-    return ('0' + ((x + 256) % 256).toString(16)).slice(-2);
+  return bytes.map(function (value) {
+    return ('0' + ((value + 256) % 256).toString(16)).slice(-2);
   }).join('');
 }
 
-/** Returns this member's own profile row (PII) after verifying their personal pass. */
-function unlockMember_(body, e) {
-  var memberId = String((body && body.member_id) || '').trim().toUpperCase();
-  var given = String((body && body.pass) || '');
-  if (!memberId || !given) {
-    return { ok: false, error: 'member_id and pass required' };
+function hmacHex_(value, pepper) {
+  return digestToHex_(Utilities.computeHmacSha256Signature(String(value), String(pepper)));
+}
+
+function constantTimeTextEqual_(left, right) {
+  left = String(left || '').toLowerCase();
+  right = String(right || '').toLowerCase();
+  var diff = left.length ^ right.length;
+  var max = Math.max(left.length, right.length);
+  for (var i = 0; i < max; i++) {
+    diff |= (left.charCodeAt(i) || 0) ^ (right.charCodeAt(i) || 0);
   }
+  return diff === 0;
+}
 
-  // Identify the caller loosely (no login system): IP if Apps Script
-  // exposes it, else a caller-supplied client id, else a shared bucket.
-  var ip = '';
-  try { ip = String((e && e.parameters && e.parameters.ip) || ''); } catch (err) { ip = ''; }
-  var cid = String((body && body.client) || '').replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 32);
-  var who = (ip || 'anon') + '|' + (cid || 'noclient');
-  checkUnlockRateLimit_(who, memberId);
-
-  var sheet = findSheet_('Members');
-  if (!sheet) throw new Error('Members tab not configured');
-  var grid = sheet.getDataRange().getValues();
-  if (grid.length < 2) { recordUnlockAttempt_(who, memberId, false); return { ok: false, error: 'Incorrect pass.' }; }
-  var headers = grid[0].map(function (h) { return String(h).trim(); });
-  // The Members tab uses slightly different header spellings than the rest
-  // of the workbook, so accept aliases for every column we need.
-  var idIdx = findColumnLoose_(headers, ['Member Id', 'Member ID', 'ID', 'Member Code']);
-  if (idIdx < 0) throw new Error('Members tab needs "Member Id" column');
-  var passHashIdx = findColumnLoose_(headers, ['PassHash', 'Pass Hash', 'PasswordHash']);
-
-  var row = null;
-  for (var r = 1; r < grid.length; r++) {
-    if (String(grid[r][idIdx]).trim().toUpperCase() === memberId) { row = grid[r]; break; }
-  }
-  if (!row) { recordUnlockAttempt_(who, memberId, false); return { ok: false, error: 'Incorrect pass.' }; }
-
-  // Verify this member's personal pass hash (from sheet PassHash column, fallback to global Script Properties hash)
-  var storedHash = passHashIdx >= 0 ? String(row[passHashIdx] || '').trim() : '';
-  var expectedHash = storedHash || getUnlockPassHash_();
-  var givenHashHex = digestToHex_(
-    Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, given, Utilities.Charset.UTF_8)
-  );
-
-  var diff = 0;
-  if (expectedHash.length !== givenHashHex.length) diff = 1;
-  else for (var i = 0; i < expectedHash.length; i++) diff |= expectedHash.charCodeAt(i) ^ givenHashHex.charCodeAt(i);
-
-  var ok = diff === 0;
-  if (!recordUnlockAttempt_(who, memberId, ok)) {
-    return { ok: false, error: 'Too many attempts. Try again later.' };
-  }
-  if (!ok) return { ok: false, error: 'Incorrect pass.' };
-
-  recordUnlockAttempt_(who, memberId, true);
-
-  // Return this member's own profile only (never echo pass or passHash)
+function memberObjectFromRow_(headers, row) {
   var member = {};
   for (var c = 0; c < headers.length; c++) {
-    var key = memberFieldKey_(headers[c]);
-    if (!key || key === 'pass' || key === 'passhash') continue;
-    var v = row[c];
-    if (v === '' || v === null || v === undefined) continue;
-    member[key] = serialize_(v);
+    var field = memberFieldKey_(headers[c]);
+    if (!field || field === 'pass' || field === 'passhash') continue;
+    var value = row[c];
+    if (value === '' || value === null || value === undefined) continue;
+    member[field] = serialize_(value);
   }
-  member.isAuthorizedViewer = isAuthorizedViewer_(memberId);
-  member.isOwner = isOwner_(memberId);
-  return { ok: true, member: member };
+  return member;
 }
 
-/** Authorized viewer: returns ALL member PII (read-only) after verifying the
- *  caller is in the AUTHORIZED_VIEWERS list AND knows their personal pass. */
-function viewAllMembers_(body, e) {
-  var memberId = String((body && body.member_id) || '').trim().toUpperCase();
-  var given = String((body && body.pass) || '');
-  if (!memberId || !given) {
-    return { ok: false, error: 'member_id and pass required' };
-  }
+function ownerViewAllMembers_(body) {
+  var pass = String((body && body.owner_pass) || '');
+  var key = String((body && body.owner_key) || '');
+  if (!pass || !key) return { ok: false, error: 'Enter both owner credentials.' };
 
-  // Separate rate limit for authorized-viewer access
-  // (does not consume member self-unlock attempts)
-  var VIEW_MAX_ATTEMPTS = 5;
-  var VIEW_WINDOW_MS = 10 * 60 * 1000;
-  var ip = '';
-  try { ip = String((e && e.parameters && e.parameters.ip) || ''); } catch (err) { ip = ''; }
-  var cid = String((body && body.client) || '').replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 32);
-  var who = (ip || 'anon') + '|' + (cid || 'noclient');
-  checkRateLimit_('viewall_' + memberId, who, VIEW_MAX_ATTEMPTS, VIEW_WINDOW_MS);
+  var rateSubject = 'owner-global';
+  var rateWindow = 10 * 60 * 1000;
+  checkRateLimit_('owner-login', rateSubject, 5, rateWindow);
 
-  // Must be an authorized viewer
-  if (!isAuthorizedViewer_(memberId)) {
-    recordUnlockAttempt_(who, memberId, false);
-    return { ok: false, error: 'Access denied. You are not authorized to view all member details.' };
-  }
+  var props = PropertiesService.getScriptProperties();
+  var pepper = props.getProperty('OWNER_AUTH_PEPPER') || '';
+  var expectedPass = props.getProperty('OWNER_PASS_HMAC') || '';
+  var expectedKey = props.getProperty('OWNER_KEY_HMAC') || '';
+  var gotPass = pepper ? 'hmac-sha256:' + hmacHex_('owner-pass|' + pass, pepper) : '';
+  var gotKey = pepper ? 'hmac-sha256:' + hmacHex_('owner-key|' + key, pepper) : '';
+  var passMatches = constantTimeTextEqual_(gotPass, expectedPass);
+  var keyMatches = constantTimeTextEqual_(gotKey, expectedKey);
+  var valid = !!pepper && /^hmac-sha256:[0-9a-f]{64}$/i.test(expectedPass) &&
+    /^hmac-sha256:[0-9a-f]{64}$/i.test(expectedKey) && passMatches && keyMatches;
+  if (!valid) return { ok: false, error: 'Access denied.' };
 
-  var sheet = findSheet_('Members');
-  if (!sheet) throw new Error('Members tab not configured');
-  var grid = sheet.getDataRange().getValues();
-  if (grid.length < 2) { recordUnlockAttempt_(who, memberId, false); return { ok: false, error: 'Incorrect pass.' }; }
-  var headers = grid[0].map(function (h) { return String(h).trim(); });
-  var idIdx = findColumnLoose_(headers, ['Member Id', 'Member ID', 'ID', 'Member Code']);
-  if (idIdx < 0) throw new Error('Members tab needs "Member Id" column');
-  var passHashIdx = findColumnLoose_(headers, ['PassHash', 'Pass Hash', 'PasswordHash']);
-
-  var row = null;
-  for (var r = 1; r < grid.length; r++) {
-    if (String(grid[r][idIdx]).trim().toUpperCase() === memberId) { row = grid[r]; break; }
-  }
-  if (!row) { recordUnlockAttempt_(who, memberId, false); return { ok: false, error: 'Incorrect pass.' }; }
-
-  // Verify viewer's personal pass
-  var storedHash = passHashIdx >= 0 ? String(row[passHashIdx] || '').trim() : '';
-  var expectedHash = storedHash || getUnlockPassHash_();
-  var givenHashHex = digestToHex_(
-    Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, given, Utilities.Charset.UTF_8)
-  );
-
-  var diff = 0;
-  if (expectedHash.length !== givenHashHex.length) diff = 1;
-  else for (var i = 0; i < expectedHash.length; i++) diff |= expectedHash.charCodeAt(i) ^ givenHashHex.charCodeAt(i);
-
-  var ok = diff === 0;
-  if (!recordUnlockAttempt_(who, memberId, ok)) {
-    return { ok: false, error: 'Too many attempts. Try again later.' };
-  }
-  if (!ok) return { ok: false, error: 'Incorrect pass.' };
-
-  recordUnlockAttempt_(who, memberId, true);
-
-  // Build full member list (PII included) — authorized viewers only
+  clearRateLimit_('owner-login', rateSubject);
+  var table = readMemberTable_();
   var allMembers = [];
-  for (var r = 1; r < grid.length; r++) {
-    var m = {};
-    for (var c = 0; c < headers.length; c++) {
-      var key = memberFieldKey_(headers[c]);
-      if (!key || key === 'pass' || key === 'passhash') continue;
-      var v = grid[r][c];
-      if (v === '' || v === null || v === undefined) continue;
-      m[key] = serialize_(v);
-    }
-    if (m.member_id) allMembers.push(m);
-  }
-
-  // Viewer's own profile
-  var viewer = {};
-  for (var c = 0; c < headers.length; c++) {
-    var key = memberFieldKey_(headers[c]);
-    if (!key || key === 'pass' || key === 'passhash') continue;
-    var v = row[c];
-    if (v === '' || v === null || v === undefined) continue;
-    viewer[key] = serialize_(v);
-  }
-  viewer.isAuthorizedViewer = true;
-  viewer.isOwner = isOwner_(memberId);
-
-  return {
-    ok: true,
-    isViewer: true,
-    isOwner: viewer.isOwner,
-    member: viewer,
-    allMembers: allMembers
-  };
+  table.rows.forEach(function (row) {
+    if (!String(row[table.idIdx] || '').trim()) return;
+    allMembers.push(memberObjectFromRow_(table.headers, row));
+  });
+  return { ok: true, allMembers: allMembers };
 }
 
+/** Run manually from Apps Script editor. Creates the owner pepper only once. */
+function initializeAuthPeppers() {
+  var props = PropertiesService.getScriptProperties();
+  if (!props.getProperty('OWNER_AUTH_PEPPER')) {
+    props.setProperty('OWNER_AUTH_PEPPER', Utilities.getUuid().replace(/-/g, '') + Utilities.getUuid().replace(/-/g, ''));
+  }
+  // Remove leftovers from the retired per-member pass setup.
+  props.deleteProperty('MEMBER_AUTH_PEPPER');
+  props.deleteProperty('MEMBER_SETUP_ID');
+  props.deleteProperty('MEMBER_SETUP_PASS');
+  return 'Owner authentication pepper is ready.';
+}
+
+/** Run manually from Apps Script editor to remove retired per-member verifiers. */
+function clearLegacyMemberPassHashes() {
+  var table = readMemberTable_();
+  var passIdx = findColumnLoose_(table.headers, ['PassHash', 'Pass Hash', 'PasswordHash']);
+  if (passIdx < 0) return 'No per-member pass column found.';
+  var rowCount = table.sheet.getLastRow() - MEMBER_HEADER_ROW;
+  if (rowCount > 0) {
+    table.sheet.getRange(MEMBER_HEADER_ROW + 1, passIdx + 1, rowCount, 1).clearContent();
+    SpreadsheetApp.flush();
+  }
+  return 'Cleared per-member pass values; public member IDs were not changed.';
+}
+
+/**
+ * One-time owner setup. Set OWNER_PASS_SETUP and OWNER_KEY_SETUP in Script
+ * Properties, run manually, then the temporary plaintext properties are erased.
+ */
+function finalizeOwnerAuthSetup() {
+  var props = PropertiesService.getScriptProperties();
+  var pass = String(props.getProperty('OWNER_PASS_SETUP') || '');
+  var key = String(props.getProperty('OWNER_KEY_SETUP') || '');
+  var pepper = props.getProperty('OWNER_AUTH_PEPPER') || '';
+  if (pass.length < 20 || key.length < 32 || pass === key || !pepper) {
+    throw new Error('Set a new owner pass of at least 20 characters and a different key of at least 32 characters; initialize the owner pepper first.');
+  }
+  props.setProperties({
+    OWNER_PASS_HMAC: 'hmac-sha256:' + hmacHex_('owner-pass|' + pass, pepper),
+    OWNER_KEY_HMAC: 'hmac-sha256:' + hmacHex_('owner-key|' + key, pepper)
+  });
+  props.deleteProperty('OWNER_PASS_SETUP');
+  props.deleteProperty('OWNER_KEY_SETUP');
+  return 'Owner verifiers saved; temporary setup properties deleted.';
+}
 /** Resolves a Members-tab header to its canonical profile field name.
  *  Exact alias match first; then a SAFE suffix match so a column titled
  *  "19's Union - Complete Members Directory Member ID" still resolves to
@@ -549,41 +464,9 @@ var MEMBER_FIELD_ALIASES = {
   nidbirthcertificatenumber: 'NidBirth_No', nid: 'NidBirth_No',
   nominee: 'nominee',
   address: 'address',
-  pass: 'pass', password: 'pass', memberpass: 'pass'
+  pass: 'pass', password: 'pass', memberpass: 'pass',
+  passhash: 'passhash', passwordhash: 'passhash', pass_hash: 'passhash'
 };
-
-/** Sliding-window (IP + member) attempt counter in CacheService.
- *  Returns true if the just-recorded outcome keeps the caller allowed. */
-function recordUnlockAttempt_(who, memberId, success) {
-  var key = 'unlock_' + Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256,
-    who + '|' + memberId, Utilities.Charset.UTF_8).map(function (x) {
-      return ('0' + ((x + 256) % 256).toString(16)).slice(-2);
-    }).join('');
-  var cache = CacheService.getScriptCache();
-  var raw = cache.get(key);
-  var entry = { n: 0, t0: Date.now() };
-  if (raw) { try { entry = JSON.parse(raw); } catch (err) { entry = { n: 0, t0: Date.now() }; } }
-  if (Date.now() - entry.t0 > UNLOCK_WINDOW_MS) entry = { n: 0, t0: Date.now() };
-  if (success) { cache.remove(key); return true; }
-  entry.n += 1;
-  cache.put(key, JSON.stringify(entry), Math.ceil(UNLOCK_WINDOW_MS / 1000));
-  return entry.n <= UNLOCK_MAX_ATTEMPTS;
-}
-
-function checkUnlockRateLimit_(who, memberId) {
-  var cache = CacheService.getScriptCache();
-  var probe = Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256,
-    who + '|' + memberId, Utilities.Charset.UTF_8).map(function (x) {
-      return ('0' + ((x + 256) % 256).toString(16)).slice(-2);
-    }).join('');
-  var raw = cache.get('unlock_' + probe);
-  if (!raw) return;
-  var entry = null;
-  try { entry = JSON.parse(raw); } catch (err) { return; }
-  if (Date.now() - entry.t0 <= UNLOCK_WINDOW_MS && entry.n >= UNLOCK_MAX_ATTEMPTS) {
-    throw new Error('Too many attempts. Try again later.');
-  }
-}
 
 /** Generic sliding-window rate limiter using CacheService.
  *  prefix: namespace string so different actions don't collide
@@ -606,6 +489,14 @@ function checkRateLimit_(prefix, who, maxAttempts, windowMs) {
   if (entry.n > maxAttempts) {
     throw new Error('Too many attempts. Try again later.');
   }
+}
+
+function clearRateLimit_(prefix, who) {
+  var key = prefix + '_' + Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256,
+    String(who), Utilities.Charset.UTF_8).map(function (x) {
+      return ('0' + ((x + 256) % 256).toString(16)).slice(-2);
+    }).join('');
+  CacheService.getScriptCache().remove(key);
 }
 /* ========================= READ HELPERS ========================= */
 

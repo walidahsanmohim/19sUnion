@@ -388,7 +388,7 @@
                 Our Core <span class="text-transparent bg-clip-text bg-gradient-to-r from-blue-400 to-cyan-400">Members</span>
               </h2>
               <p class="text-slate-400 mt-3 max-w-xl text-sm md:text-base leading-relaxed">
-                Public directory showing photos &amp; names. Full contact and profile details are pass-protected.
+                Public directory showing photos, names, and IDs. Profile details are visible to the owner only.
               </p>
             </div>
 
@@ -410,45 +410,45 @@
           </div>
         </div>
 
-<!-- Authorized Viewer access button (only 11 designated members can log in) -->
+<!-- Separate owner access; member photos, names, and IDs stay public. -->
         <div class="flex justify-end mb-6">
           <button id="viewer-access-btn" class="viewer-access-btn" onclick="toggleViewerLogin(true)">
-            <i class="fa-solid fa-user-shield"></i> Authorized Access
+            <i class="fa-solid fa-user-shield"></i> Owner Access
           </button>
         </div>
 
         <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-7" id="member-grid">
-          <!-- Member cards are always shown (photo + name); each card carries its own pass lock -->
+          <!-- Member cards always show photo, name, and ID; details are owner-protected. -->
         </div>
 
-        <!-- ===== AUTHORIZED VIEWER LOGIN MODAL ===== -->
+        <!-- ===== OWNER LOGIN MODAL ===== -->
         <div id="viewer-login-modal" class="viewer-login-modal" style="display:none;">
           <div class="viewer-login-card">
             <button class="viewer-modal-close" onclick="toggleViewerLogin(false)" aria-label="Close"><i class="fa-solid fa-times"></i></button>
-            <h3 class="viewer-modal-title">🔐 Authorized Viewer Login</h3>
-            <p class="viewer-modal-sub">Only 11 designated members can view full member details. <strong>Read-only — no edits permitted.</strong></p>
+            <h3 class="viewer-modal-title">🔐 Owner Login</h3>
+            <p class="viewer-modal-sub">Owner credentials reveal all member profiles for a short, read-only session.</p>
             <div class="viewer-form-group mb-3">
-              <label class="viewer-field-label">Member ID</label>
-              <input type="text" id="viewer-member-id" class="viewer-input" placeholder="e.g. M001" autocomplete="off" value="">
+              <label class="viewer-field-label" for="owner-pass">Owner Pass</label>
+              <input type="password" id="owner-pass" class="viewer-input" placeholder="Enter owner pass" autocomplete="off" onkeydown="if(event.key==='Enter'){event.preventDefault();handleOwnerLogin();}">
             </div>
             <div class="viewer-form-group mb-4">
-              <label class="viewer-field-label">Personal Pass</label>
-              <input type="password" id="viewer-pass" class="viewer-input" placeholder="Enter your pass" autocomplete="off">
+              <label class="viewer-field-label" for="owner-key">Secret Key</label>
+              <input type="password" id="owner-key" class="viewer-input" placeholder="Enter secret key" autocomplete="off" onkeydown="if(event.key==='Enter'){event.preventDefault();handleOwnerLogin();}">
             </div>
             <div class="viewer-form-actions flex gap-2">
-              <button class="viewer-login-btn" onclick="handleViewerLogin()"><i class="fa-solid fa-sign-in"></i> Authorize</button>
+              <button class="viewer-login-btn" onclick="handleOwnerLogin()"><i class="fa-solid fa-sign-in"></i> Unlock All Cards</button>
               <button class="viewer-cancel-btn" onclick="toggleViewerLogin(false)"><i class="fa-solid fa-times"></i> Cancel</button>
             </div>
             <div id="viewer-login-msg" class="viewer-msg mt-3 text-sm"></div>
           </div>
         </div>
 
-        <!-- ===== ALL MEMBER DETAILS (authorized viewers only, read-only) ===== -->
+        <!-- ===== ALL MEMBER DETAILS (owner session only, read-only) ===== -->
         <div id="all-members-details" class="all-members-details" style="display:none; margin-top:2rem;">
           <div class="all-members-header flex flex-col md:flex-row justify-between items-end gap-3 mb-4">
             <div>
-              <h3 class="all-members-title">📋 All Member Details — Read-Only</h3>
-              <p class="all-members-sub">Authorized viewers can read all profiles. No edit or delete access.</p>
+              <h3 class="all-members-title">📋 Owner View — All Member Details</h3>
+              <p class="all-members-sub">All cards are open for this owner session. Read-only; no edit or delete access.</p>
             </div>
             <button class="viewer-logout-btn" onclick="viewerLogout()"><i class="fa-solid fa-sign-out-alt"></i> Logout</button>
           </div>
@@ -465,7 +465,7 @@
                   <th class="all-members-th px-4 py-3 text-xs font-bold text-slate-400 uppercase">NID / Birth No</th>
                   <th class="all-members-th px-4 py-3 text-xs font-bold text-slate-400 uppercase">Nominee</th>
                   <th class="all-members-th px-4 py-3 text-xs font-bold text-slate-400 uppercase">Address</th>
-                  <th class="all-members-th px-4 py-3 text-xs font-bold text-slate-400 uppercase">You</th>
+                  <th class="all-members-th px-4 py-3 text-xs font-bold text-slate-400 uppercase">Access</th>
                 </tr>
               </thead>
               <tbody id="all-members-table-body"></tbody>
@@ -554,7 +554,7 @@
             <h2><i class="fa-solid fa-list-check" aria-hidden="true"></i> Member Status</h2>
             <div class="acc-table-wrap">
               <table class="acc-table">
-                <thead><tr><th scope="col">Member Name</th><th scope="col">Status</th><th scope="col">Expected</th><th scope="col">Paid %</th><th scope="col">Unpaid</th><th scope="col">Total Paid</th></tr></thead>
+                <thead><tr><th scope="col">Member Name</th><th scope="col">Status</th><th scope="col">Expected</th><th scope="col">Paid %</th><th scope="col">Unpaid Months</th><th scope="col">Total Paid</th></tr></thead>
                 <tbody id="memberStatusTable"><tr><td colspan="6" style="text-align:center;color:#64748b">Loading…</td></tr></tbody>
               </table>
             </div>
@@ -584,22 +584,16 @@
             <h2><i class="fa-solid fa-chart-line"></i> Member Deposits</h2>
             <div class="chart-box"><canvas id="depositChart" role="img" aria-label="Total deposit amount per member bar chart"></canvas></div>
           </div>
+          <!-- div13: Unpaid Balance by Member (ranked for follow-up) -->
+          <div class="div13 acc-panel">
+            <h2><i class="fa-solid fa-hand-holding-dollar" aria-hidden="true"></i> Unpaid Balance by Member</h2>
+            <div class="chart-box"><canvas id="unpaidBalanceChart" role="img" aria-label="Unpaid balance in BDT per member, calculated as unpaid monthly deposits multiplied by 1,500 taka"></canvas></div>
+          </div>
+
         </div>
 
-        <!-- View Full Google Sheet Button -->
-        <div class="text-center mt-10">
-          <a href="https://docs.google.com/spreadsheets/d/14sStv62NQfcCTBySZDD9Wx5g1LQLXZJhC4VGF8uRVcU/edit?usp=sharing"
-             target="_blank" rel="noopener noreferrer"
-             class="neu-btn">
-            <span class="neu-btn-ic"><i class="fa-solid fa-table"></i></span>
-            <span class="flex flex-col items-start leading-tight">
-              <span class="neu-btn-cap">Spreadsheet</span>
-              <span class="neu-btn-main">View Portal</span>
-            </span>
-            <i class="fa-solid fa-arrow-up-right-from-square"></i>
-          </a>
-        </div>
       </section>
+
     </div>
 
 </main>
@@ -609,16 +603,7 @@
     <div class="max-w-4xl mx-auto text-center">
       <p class="f-brand text-xl tracking-wider">19'S UNION</p>
       <p class="mt-2 text-sm italic text-slate-400">“United Today, Stronger Tomorrow”</p>
-      <div class="mt-4 flex flex-wrap justify-center gap-4 text-xs">
-        <button onclick="switchPage('home')" class="footer-link">Home &amp; Payment</button>
-        <span class="text-slate-500">·</span>
-        <button onclick="switchPage('rules')" class="footer-link">Rules</button>
-        <span class="text-slate-500">·</span>
-        <button onclick="switchPage('members')" class="footer-link">Members</button>
-        <span class="text-slate-500">·</span>
-        <button onclick="switchPage('accounts')" class="footer-link">Accounts</button>
-      </div>
-      <p class="mt-4 text-[11px] uppercase tracking-[0.22em] text-slate-500">© 2026 19's Union · All Rights Reserved · Record Portal</p>
+      <p class="mt-4 text-[11px] uppercase tracking-[0.22em] text-slate-500">© 2026 19's Union · All Rights Reserved · Record Portal <br> Devloped by Walid </p>
     </div>
   </footer>
 

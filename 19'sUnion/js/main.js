@@ -156,6 +156,11 @@ return `${toBanglaNumerals(bDay)}${banglaMonths[bMonth]}, ${toBanglaNumerals(bYe
         return;
       }
 
+      // Remove unlocked member data when leaving the member page.
+      if (current && current.id === 'page-members' && pageId !== 'members') {
+        viewerLogout();
+      }
+
       // Update nav highlight + slide the dock indicator
       document.querySelectorAll('.nav-btn').forEach(btn => { btn.classList.remove('active-link'); btn.removeAttribute('aria-current'); });
       const navBtn = document.getElementById(`nav-${pageId}`);
@@ -293,7 +298,7 @@ const typeSpeed = 75;      // ms per character while typing
     // PUBLIC member directory — photo + name + member id ONLY.
     // ⚠️ SECURITY: no pass, phone, email, NID or address lives in this file
     // any more. Those are released one member at a time by the backend
-    // `unlockMember` action after that member's own pass is verified.
+    // ownerViewAllMembers action after the owner pass and key are verified.
     // This array is only a FALLBACK for when the API is unreachable; the
     // live directory is fetched from the Apps Script endpoint on load.
     const membersDirectory = [
@@ -312,43 +317,24 @@ const typeSpeed = 75;      // ms per character while typing
 
     // Live directory (from the sheet) — replaces the fallback above.
     let membersData = membersDirectory.slice();
-    // Unlocked member details, keyed by member_id (fetched on unlock only).
-    const unlockedMemberData = {};
+    // Owner-opened member details, kept only in page memory for this session.
+    const ownerOpenedMemberData = {};
 
-    const MEMBER_API_URL = "https://script.google.com/macros/s/AKfycbwWIhv87yArJiQq_psIt7A4NdjHP07Vl9qz2SXEndEpLv601CPovhYYyZXrC9PszsWz_Q/exec";
-    // Stable per-browser client id so the backend rate-limiter buckets by
-    // (client + member) rather than lumping every visitor together.
-    const CLIENT_ID = (function () {
-      const KEY = 'sunion_client_id';
-      try {
-        let id = localStorage.getItem(KEY);
-        if (!id) {
-          id = 'c' + Math.random().toString(36).slice(2, 12) + Date.now().toString(36);
-          localStorage.setItem(KEY, id);
-        }
-        return id;
-      } catch (err) { return 'anon'; }
-    })();
-
-
-    // 🛠️ Member card generator + 🔐 PER-CARD PASS LOCK
+    const MEMBER_API_URL = "https://script.google.com/macros/s/AKfycbyUhHfLLAudwQz9Dd80bXfQlStNrSfREoO2HaJm77teAMg8ZuuIzDVzlD7fDggRmbVW/exec";
+    // 🛠️ Public member cards + 🔐 OWNER-ONLY DETAIL LOCK
     // ============================================================
     // The directory is ALWAYS VISIBLE to the public, but only as
     // photos + names (with member ID). Every other detail (phone,
-    // email, parents, NID, nominee, address) stays locked on each
-    // card behind that member's own pass entry field.
-    // A pass typed into a card unlocks exactly that card.
+    // email, parents, NID, nominee, address) stays locked until owner access.
     //
-    // ⚠️ SECURITY: the pass check is SERVER-SIDE (the Apps Script
-    // `unlockMember` action). The browser never holds a pass and never
+    // ⚠️ SECURITY: owner credentials are checked server-side. The browser never holds them and never
     // holds any member PII, so "View Source" reveals nothing private.
     // ============================================================
 
     const memberGrid = document.getElementById('member-grid');
 
     // Builds one card. Public sees photo + name + ID only — the card
-    // always starts in the "locked" state (phone/email blurred,
-    // full details hidden) until its dedicated pass is entered.
+    // always starts in the "locked" state until the owner opens the directory.
     function renderMemberCard(member, index) {
       const card = document.createElement('div');
       card.className = 'member-card locked';
@@ -361,7 +347,7 @@ card.innerHTML = `
         <div class="member-img-box">${imgContent}</div>
         <div class="member-name">${escapeHtml(member.name)}</div>
         <div class="member-id-wrap"><span class="member_id">ID: ${escapeHtml(member.member_id)}</span></div>
-        <span class="lock-tag"><i class="fa-solid fa-lock"></i> Pass Protected</span>
+        <span class="lock-tag"><i class="fa-solid fa-lock"></i> Owner Protected</span>
 
         <div class="primary-info">
           <div class="info-item"><i class="fa-solid fa-phone"></i> <span data-field="phone">••••••••••</span></div>
@@ -378,11 +364,7 @@ card.innerHTML = `
           </div>
         </div>
 
-        <div class="member-pass-row">
-          <input type="password" class="member-pass-input" placeholder="Enter pass" autocomplete="off" spellcheck="false" onkeydown="if(event.key==='Enter'){event.preventDefault();unlockCardPass(this);}">
-          <button type="button" class="member-unlock-btn" onclick="unlockCardPass(this)"><i class="fa-solid fa-lock-open"></i> Unlock</button>
-        </div>
-        <p class="member-pass-msg" role="status" aria-live="polite"></p>
+        <p class="mt-3 text-xs text-slate-400"><i class="fa-solid fa-shield-halved"></i> Profile details are visible to the owner only.</p>
 
         <button class="view-profile-btn details-toggle" onclick="toggleProfile(this)" style="display:none">
           <span>View Full Profile</span> <i class="fa-solid fa-chevron-down"></i>
@@ -408,19 +390,10 @@ card.innerHTML = `
     function renderMembers(list) {
       memberGrid.innerHTML = "";
       list.forEach((member, index) => renderMemberCard(member, index));
-      // Re-apply any details already unlocked this session, so a directory
-      // refresh never re-locks a card the member already opened.
-      Object.keys(unlockedMemberData).forEach(function (id) {
-        if (unlockedMemberData[id]) unlockMemberCard(id, unlockedMemberData[id]);
+      // Re-apply the owner view if the public directory refreshes mid-session.
+      Object.keys(ownerOpenedMemberData).forEach(function (id) {
+        if (ownerOpenedMemberData[id]) openMemberCard(id, ownerOpenedMemberData[id]);
       });
-    }
-
-    // Per-card feedback line (empty / wrong / correct pass)
-    function setCardMsg(card, text, type) {
-      const msg = card.querySelector('.member-pass-msg');
-      if (!msg) return;
-      msg.textContent = text || "";
-      msg.dataset.type = type || "info";
     }
 
     // Fills a card's profile fields from an unlocked member record.
@@ -435,21 +408,22 @@ card.innerHTML = `
       });
     }
 
-    // Unlock ONE member card by its member_id, using the details the
-    // backend returned for that member.
-    function unlockMemberCard(memberId, details) {
-      const card = memberGrid.querySelector(`.member-card[data-member-id="${memberId}"]`);
+    // Open a member card using profile data returned to the owner by the backend.
+    function openMemberCard(memberId, details) {
+      const card = Array.from(memberGrid.querySelectorAll('.member-card'))
+        .find(item => item.dataset.memberId === String(memberId));
       if (!card) return;
       applyMemberDetails(card, details);
       card.classList.remove('locked');
       card.classList.add('member-unlocked', 'active');
       const tag = card.querySelector('.lock-tag');
-      if (tag) tag.innerHTML = '<i class="fa-solid fa-lock-open"></i> Unlocked';
-      const passRow = card.querySelector('.member-pass-row');
-      if (passRow) passRow.style.display = 'none';
-      setCardMsg(card, "");
+      if (tag) tag.innerHTML = '<i class="fa-solid fa-lock-open"></i> Owner View';
       const toggleBtn = card.querySelector('.details-toggle');
-      if (toggleBtn) toggleBtn.style.display = 'flex';
+      if (toggleBtn) {
+        toggleBtn.style.display = 'flex';
+        const label = toggleBtn.querySelector('span');
+        if (label) label.textContent = 'Hide Profile';
+      }
       const detailsEl = card.querySelector('.full-details');
       if (detailsEl) detailsEl.classList.add('open');
     }
@@ -464,57 +438,6 @@ card.innerHTML = `
       });
       if (!res.ok) throw new Error('Server error (' + res.status + ')');
       return await res.json();
-    }
-
-    // Called from each card's unlock button or Enter key.
-    // The pass is verified SERVER-SIDE; the browser never holds a pass
-    // and can never decide on its own that a pass is valid.
-    async function unlockCardPass(buttonOrInput) {
-      const card = buttonOrInput.closest('.member-card');
-      const input = card.querySelector('.member-pass-input');
-      const btn = card.querySelector('.member-unlock-btn');
-      const memberId = card.dataset.memberId;
-      const pass = String(input.value || "").trim();
-
-      if (!pass) {
-        setCardMsg(card, "Enter the pass.", "error");
-        input.focus();
-        return;
-      }
-
-      // Already unlocked in this session? Re-render from cache, no request.
-      if (unlockedMemberData[memberId]) {
-        input.value = "";
-        unlockMemberCard(memberId, unlockedMemberData[memberId]);
-        return;
-      }
-
-      if (btn) { btn.disabled = true; btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i>'; }
-      setCardMsg(card, "Checking…", "info");
-
-      try {
-        const data = await postAction({
-          action: 'unlockMember',
-          member_id: memberId,
-          pass: pass,
-          client: CLIENT_ID
-        });
-        if (data && data.ok && data.member) {
-          unlockedMemberData[memberId] = data.member;
-          input.value = "";
-          setCardMsg(card, "Unlocked", "success");
-          unlockMemberCard(memberId, data.member);
-        } else {
-          input.value = "";
-          setCardMsg(card, (data && data.error) || "Incorrect pass.", "error");
-          input.focus();
-        }
-      } catch (err) {
-        input.value = "";
-        setCardMsg(card, "Could not reach the server. Try again.", "error");
-      } finally {
-        if (btn) { btn.disabled = false; btn.innerHTML = '<i class="fa-solid fa-lock-open"></i> Unlock'; }
-      }
     }
 
     // Manual-constant sync: member DIRECTORY count comes from membersData (live);
@@ -565,137 +488,133 @@ card.innerHTML = `
     loadLiveDirectory();
 
 // ============================================================
-// 🔐 AUTHORIZED VIEWER ACCESS — 11 designated members can view
-// ALL member details (read-only) after verifying their personal pass.
-// Device session is remembered for 24 hours via localStorage.
-// Pass is NEVER stored locally — only memberId + name + expiry.
+// OWNER ACCESS — two server-verified credentials, memory-only session.
+// Public visitors see names, photos, and IDs; only the owner sees profile details.
 // ============================================================
-
-const VIEWER_SESSION_KEY = 'sunion_viewer_session';
-const VIEWER_SESSION_TTL_MS = 24 * 60 * 60 * 1000; // 24 hours
-
-let authorizedViewer = null; // { memberId, name, expiresAt }
-
-function loadViewerSession() {
-  try {
-    const raw = localStorage.getItem(VIEWER_SESSION_KEY);
-    if (!raw) return null;
-    const sess = JSON.parse(raw);
-    if (sess && sess.expiresAt && Date.now() < sess.expiresAt) {
-      authorizedViewer = sess;
-      return sess;
-    }
-    localStorage.removeItem(VIEWER_SESSION_KEY);
-  } catch (err) { /* ignore */ }
-  return null;
-}
-
-function saveViewerSession(memberId, name) {
-  const sess = { memberId: String(memberId).toUpperCase(), name: String(name), expiresAt: Date.now() + VIEWER_SESSION_TTL_MS };
-  try { localStorage.setItem(VIEWER_SESSION_KEY, JSON.stringify(sess)); } catch (err) { /* ignore */ }
-  authorizedViewer = sess;
-  return sess;
-}
-
-function clearViewerSession() {
-  try { localStorage.removeItem(VIEWER_SESSION_KEY); } catch (err) { /* ignore */ }
-  authorizedViewer = null;
-}
+const OWNER_SESSION_TTL_MS = 10 * 60 * 1000;
+let ownerSessionTimer = null;
+let ownerSessionActive = false;
 
 function toggleViewerLogin(show) {
   const modal = document.getElementById('viewer-login-modal');
   const details = document.getElementById('all-members-details');
-  const btn = document.getElementById('viewer-access-btn');
+  if (ownerSessionActive) return;
   if (show) {
     if (modal) modal.style.display = 'flex';
     if (details) details.style.display = 'none';
-    if (btn) btn.textContent = '🔒 Authorized Access';
+    const passInput = document.getElementById('owner-pass');
+    if (passInput) passInput.focus();
   } else {
     if (modal) modal.style.display = 'none';
+    clearOwnerInputs();
   }
 }
 
-async function handleViewerLogin() {
-  const mid = document.getElementById('viewer-member-id').value.trim();
-  const pass = document.getElementById('viewer-pass').value.trim();
+function clearOwnerInputs() {
+  ['owner-pass', 'owner-key'].forEach(id => {
+    const input = document.getElementById(id);
+    if (input) input.value = '';
+  });
   const msg = document.getElementById('viewer-login-msg');
   if (msg) { msg.textContent = ''; msg.className = 'viewer-msg mt-3 text-sm'; }
-  if (!mid || !pass) {
-    if (msg) { msg.textContent = 'Enter both Member ID and pass.'; msg.className = 'viewer-msg mt-3 text-sm text-red-400'; }
+}
+
+async function handleOwnerLogin() {
+  const passInput = document.getElementById('owner-pass');
+  const keyInput = document.getElementById('owner-key');
+  const pass = passInput ? passInput.value : '';
+  const key = keyInput ? keyInput.value : '';
+  const msg = document.getElementById('viewer-login-msg');
+  if (msg) { msg.textContent = ''; msg.className = 'viewer-msg mt-3 text-sm'; }
+  if (!pass || !key) {
+    if (msg) { msg.textContent = 'Enter both owner credentials.'; msg.className = 'viewer-msg mt-3 text-sm text-red-400'; }
     return;
   }
+
   const btn = document.querySelector('.viewer-login-btn');
-  if (btn) { btn.disabled = true; btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i>'; }
+  if (btn) { btn.disabled = true; btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Checking'; }
   try {
     const data = await postAction({
-      action: 'viewallmembers',
-      member_id: mid,
-      pass: pass,
-      client: CLIENT_ID
+      action: 'ownerViewAllMembers',
+      owner_pass: pass,
+      owner_key: key
     });
-    if (data && data.ok && data.isViewer) {
-      saveViewerSession(mid, data.member && data.member.name ? data.member.name : mid);
-      renderAllMembersDetails(data.allMembers, data.member);
-      toggleViewerLogin(false);
+    clearOwnerInputs();
+    if (data && data.ok && Array.isArray(data.allMembers)) {
+      ownerSessionActive = true;
+      data.allMembers.forEach(member => {
+        const id = String(member.member_id || '').trim();
+        if (!id) return;
+        ownerOpenedMemberData[id] = member;
+        openMemberCard(id, member);
+      });
+      renderAllMembersDetails(data.allMembers);
+      const modal = document.getElementById('viewer-login-modal');
       const details = document.getElementById('all-members-details');
+      const accessBtn = document.getElementById('viewer-access-btn');
+      if (modal) modal.style.display = 'none';
       if (details) details.style.display = 'block';
-      const abtn = document.getElementById('viewer-access-btn');
-      if (abtn) abtn.textContent = '✅ Viewing All Members (read-only)';
-    } else {
-      if (msg) { msg.textContent = (data && data.error) || 'Access denied.'; msg.className = 'viewer-msg mt-3 text-sm text-red-400'; }
+      if (accessBtn) {
+        accessBtn.textContent = '🔒 Owner Logout';
+        accessBtn.onclick = viewerLogout;
+      }
+      ownerSessionTimer = window.setTimeout(viewerLogout, OWNER_SESSION_TTL_MS);
+    } else if (msg) {
+      msg.textContent = (data && data.error) || 'Access denied.';
+      msg.className = 'viewer-msg mt-3 text-sm text-red-400';
     }
   } catch (err) {
+    clearOwnerInputs();
     if (msg) { msg.textContent = 'Could not reach the server.'; msg.className = 'viewer-msg mt-3 text-sm text-red-400'; }
   } finally {
-    if (btn) { btn.disabled = false; btn.innerHTML = '<i class="fa-solid fa-sign-in"></i> Authorize'; }
+    if (btn) { btn.disabled = false; btn.innerHTML = '<i class="fa-solid fa-sign-in"></i> Unlock All Cards'; }
   }
 }
 
-function renderAllMembersDetails(allMembers, viewer) {
+function renderAllMembersDetails(allMembers) {
   const tbody = document.getElementById('all-members-table-body');
   if (!tbody) return;
   tbody.innerHTML = '';
-  const viewerId = String(viewer && viewer.member_id ? viewer.member_id : '').toUpperCase();
-  (allMembers || []).forEach(m => {
-    const isSelf = String(m.member_id || '').toUpperCase() === viewerId;
+  (allMembers || []).forEach(member => {
     const row = document.createElement('tr');
-    row.className = 'all-members-row' + (isSelf ? ' all-members-self' : '');
+    row.className = 'all-members-row';
     row.innerHTML =
-      '<td>' + escapeHtml(String(m.member_id || '')) + '</td>' +
-      '<td>' + escapeHtml(String(m.name || '')) + '</td>' +
-      '<td>' + escapeHtml(String(m.phone || '')) + '</td>' +
-      '<td>' + escapeHtml(String(m.email || '')) + '</td>' +
-      '<td>' + escapeHtml(String(m["Father's Name"] || m.father || '')) + '</td>' +
-      '<td>' + escapeHtml(String(m["Mother's Name"] || m.mother || '')) + '</td>' +
-      '<td>' + escapeHtml(String(m["Nid/Birth No"] || m.nidbirth_no || m.nid || '')) + '</td>' +
-      '<td>' + escapeHtml(String(m.nominee || '')) + '</td>' +
-      '<td>' + escapeHtml(String(m.address || '')) + '</td>' +
-      '<td class="all-members-owner">' + (isSelf ? 'You' : '') + '</td>';
+      '<td>' + escapeHtml(String(member.member_id || '')) + '</td>' +
+      '<td>' + escapeHtml(String(member.name || '')) + '</td>' +
+      '<td>' + escapeHtml(String(member.phone || '')) + '</td>' +
+      '<td>' + escapeHtml(String(member.email || '')) + '</td>' +
+      '<td>' + escapeHtml(String(member.Father || '')) + '</td>' +
+      '<td>' + escapeHtml(String(member.Mother || '')) + '</td>' +
+      '<td>' + escapeHtml(String(member.NidBirth_No || '')) + '</td>' +
+      '<td>' + escapeHtml(String(member.nominee || '')) + '</td>' +
+      '<td>' + escapeHtml(String(member.address || '')) + '</td>' +
+      '<td class="all-members-owner">Open</td>';
     tbody.appendChild(row);
   });
 }
 
 function viewerLogout() {
-  clearViewerSession();
+  if (ownerSessionTimer) {
+    window.clearTimeout(ownerSessionTimer);
+    ownerSessionTimer = null;
+  }
+  ownerSessionActive = false;
+  Object.keys(ownerOpenedMemberData).forEach(id => { delete ownerOpenedMemberData[id]; });
   const modal = document.getElementById('viewer-login-modal');
   const details = document.getElementById('all-members-details');
-  const btn = document.getElementById('viewer-access-btn');
+  const accessBtn = document.getElementById('viewer-access-btn');
   if (modal) modal.style.display = 'none';
   if (details) details.style.display = 'none';
-  if (btn) btn.textContent = '🔒 Authorized Access';
+  if (accessBtn) {
+    accessBtn.innerHTML = '<i class="fa-solid fa-user-shield"></i> Owner Access';
+    accessBtn.onclick = function () { toggleViewerLogin(true); };
+  }
   const tbody = document.getElementById('all-members-table-body');
   if (tbody) tbody.innerHTML = '';
+  clearOwnerInputs();
+  // Rebuild locked cards so member details are removed from the page and memory.
+  renderMembers(membersData);
 }
-
-(function initViewerAuth() {
-  loadViewerSession();
-  const btn = document.getElementById('viewer-access-btn');
-  if (authorizedViewer && btn) {
-    btn.textContent = '👤 ' + escapeHtml(authorizedViewer.name || '') + ' (authorized)';
-    btn.onclick = function () { toggleViewerLogin(true); };
-  }
-})();
-
 function toggleProfile(button) {
       const card = button.closest('.member-card');
       if (card.classList.contains('locked')) return;   // safety — button is hidden until unlocked
@@ -731,12 +650,14 @@ function toggleProfile(button) {
       if (!document.getElementById('page-accounts')) return;
 
       const API_URL = "https://script.google.com/macros/s/AKfycby0Lg7YD5o-_bpxzZeF-YuSVXYvcDqiB3zc7AVulx_XTWFD0jndXgsAmW_rcJijUu-LCQ/exec";
+      const MONTHLY_CONTRIBUTION_BDT = 1500; // Current policy: one unpaid month equals ৳1,500.
 
       let currentStatusChartInstance = null;
       let advanceChartInstance = null;
       let investmentChartInstance = null;
       let profitChartInstance = null;
       let depositChartInstance = null;
+      let unpaidBalanceChartInstance = null;
       let paidTickerTimer = null;
 
       // Chart defaults for the green theme
@@ -871,7 +792,9 @@ function toggleProfile(button) {
         renderInvestmentChart(cachedData.Investment, instant);
         renderProfitChart(cachedData.NetProfit || cachedData.Investment, instant);
         renderDepositChart(cachedData, instant);
-        populateMemberStatusTable((cachedData.MemberStatus || []).filter(r => memberMatches(r["Member Name"])), instant);
+        const visibleMemberStatus = (cachedData.MemberStatus || []).filter(r => memberMatches(r["Member Name"]));
+        renderUnpaidBalanceChart(visibleMemberStatus, instant);
+        populateMemberStatusTable(visibleMemberStatus, instant);
         if (typeof requestAnimationFrame === 'function') requestAnimationFrame(markAllChartsLoaded);
         else markAllChartsLoaded();
       }
@@ -893,7 +816,9 @@ function toggleProfile(button) {
         renderInvestmentChart(data.Investment, instant);
         renderProfitChart(data.NetProfit || data.Investment, instant);
         renderDepositChart(data, instant);
-        populateMemberStatusTable(data.MemberStatus, instant);
+        const visibleMemberStatus = (data.MemberStatus || []).filter(r => memberMatches(r["Member Name"]));
+        renderUnpaidBalanceChart(visibleMemberStatus, instant);
+        populateMemberStatusTable(visibleMemberStatus, instant);
         // Charts (re)built above — fade the loading shimmer out.
         if (typeof requestAnimationFrame === 'function') requestAnimationFrame(markAllChartsLoaded);
         else markAllChartsLoaded();
@@ -1502,6 +1427,14 @@ function toggleProfile(button) {
         return isNaN(n) ? 0 : n;
       }
 
+      function getUnpaidMonthCount(row) {
+        return Math.max(parseDepositAmount(row && row["Total Unpaid"]), 0);
+      }
+
+      function getUnpaidBalanceBdt(row) {
+        return getUnpaidMonthCount(row) * MONTHLY_CONTRIBUTION_BDT;
+      }
+
       // Deposits Chart — per-member total deposit (ranked bar chart)
       // Each member's lifetime total = sum of their "Amount" payment rows
       // (falls back to MemberStatus "Total Paid" when Payments is empty).
@@ -1617,6 +1550,161 @@ function toggleProfile(button) {
         });
       }
 
+      // Outstanding balance per member, derived from expected contributions minus total paid.
+      // Member search applies so this chart stays aligned with the member status table.
+      function renderUnpaidBalanceChart(statusData, instant) {
+        const canvasEl = document.getElementById('unpaidBalanceChart');
+        if (!canvasEl) return;
+        if (typeof Chart === 'undefined') return; // CDN blocked/offline — skip, don't break the page
+
+        if (unpaidBalanceChartInstance) {
+          unpaidBalanceChartInstance.destroy();
+          unpaidBalanceChartInstance = null;
+        }
+
+        const rows = (statusData || [])
+          .map(row => {
+            return {
+              name: String((row && row["Member Name"]) || '').trim(),
+              unpaidMonths: getUnpaidMonthCount(row),
+              unpaid: getUnpaidBalanceBdt(row)
+            };
+          })
+          .filter(row => row.name && row.unpaidMonths > 0)
+          .sort((a, b) => b.unpaid - a.unpaid);
+
+        if (!rows.length) {
+          const hasMemberRows = statusData && statusData.length;
+          const emptyMessage = hasMemberRows
+            ? 'No unpaid balances found for the matching members.'
+            : accFilter.q
+              ? 'No members match this search.'
+              : 'No member status rows yet — check the MemberStatus tab.';
+          const box = canvasEl.closest('.chart-box');
+          if (box) {
+            box.style.height = '220px';
+            box.style.maxHeight = 'none';
+            box.style.aspectRatio = 'auto';
+          }
+          setChartEmpty('unpaidBalanceChart', emptyMessage);
+          return;
+        }
+        setChartEmpty('unpaidBalanceChart', null);
+
+        // Give every member a readable row, including on narrow phones.
+        const box = canvasEl.closest('.chart-box');
+        if (box) {
+          const vw = window.innerWidth || document.documentElement.clientWidth;
+          const rowH = vw <= 380 ? 30 : vw <= 480 ? 32 : vw <= 640 ? 36 : 40;
+          box.style.height = Math.max(220, rows.length * rowH + 90) + 'px';
+          box.style.maxHeight = 'none';
+          box.style.aspectRatio = 'auto';
+        }
+
+        const unpaidAmountLabelPlugin = {
+          id: 'unpaidBalanceAmountLabels',
+          afterDatasetsDraw(chart) {
+            const chartArea = chart.chartArea;
+            const bars = chart.getDatasetMeta(0).data;
+            const values = chart.data.datasets[0].data;
+            const ctx = chart.ctx;
+            const fontSize = (window.innerWidth || document.documentElement.clientWidth) <= 480 ? 10 : 11;
+
+            ctx.save();
+            ctx.font = '600 ' + fontSize + 'px Inter, sans-serif';
+            ctx.textBaseline = 'middle';
+            bars.forEach((bar, index) => {
+              const label = formatCurrency(values[index]);
+              const labelWidth = ctx.measureText(label).width;
+              const barWidth = Math.abs(bar.x - bar.base);
+              let x = bar.x + 8;
+              let align = 'left';
+
+              if (barWidth >= labelWidth + 14) {
+                x = bar.x - 8;
+                align = 'right';
+              } else if (x + labelWidth > chartArea.right - 4) {
+                x = chartArea.right - 4;
+                align = 'right';
+              }
+
+              ctx.textAlign = align;
+              ctx.lineWidth = 2;
+              ctx.strokeStyle = 'rgba(15,23,42,0.72)';
+              ctx.strokeText(label, x, bar.y);
+              ctx.fillStyle = '#FFFFFF';
+              ctx.fillText(label, x, bar.y);
+            });
+            ctx.restore();
+          }
+        };
+
+        unpaidBalanceChartInstance = new Chart(canvasEl.getContext('2d'), {
+          type: 'bar',
+          data: {
+            labels: rows.map(row => row.name),
+            datasets: [{
+              label: 'Unpaid Balance',
+              data: rows.map(row => row.unpaid),
+              backgroundColor: (context) => {
+                const area = context.chart.chartArea;
+                if (!area) return '#ffffff';
+                const gradient = context.chart.ctx.createLinearGradient(area.left, 0, area.right, 0);
+                gradient.addColorStop(0, '#16aa80');
+                gradient.addColorStop(1, ' #176b53');
+                return gradient;
+              },
+              hoverBackgroundColor: '#00f9b3',
+              borderColor: 'rgba(255,228,230,0.9)',
+              borderWidth: 1,
+              borderRadius: 8,
+              borderSkipped: false,
+              barPercentage: 0.72,
+              categoryPercentage: 0.88,
+              maxBarThickness: 30
+            }]
+          },
+          plugins: [unpaidAmountLabelPlugin],
+          options: {
+            indexAxis: 'y',
+            responsive: true,
+            maintainAspectRatio: false,
+            color: '#FFFFFF',
+            animation: { duration: instant ? 0 : 1000, easing: 'easeOutQuart' },
+            plugins: {
+              legend: { display: false },
+              tooltip: {
+                titleColor: '#FFFFFF',
+                bodyColor: '#FFFFFF',
+                callbacks: {
+                  label: (tooltip) => {
+                    const row = rows[tooltip.dataIndex];
+                    const monthLabel = row.unpaidMonths === 1 ? 'month' : 'months';
+                    return ' ' + row.unpaidMonths + ' unpaid ' + monthLabel + ' × ' +
+                      formatCurrency(MONTHLY_CONTRIBUTION_BDT) + ' = ' + formatCurrency(row.unpaid);
+                  }
+                }
+              }
+            },
+            scales: {
+              x: {
+                beginAtZero: true,
+                ticks: { color: '#FFFFFF', callback: value => '৳' + Math.round(Number(value)).toLocaleString('en-US') }
+              },
+              y: {
+                grid: { display: false },
+                ticks: {
+                  autoSkip: false,
+                  maxRotation: 0,
+                  color: '#ffffff',
+                  font: { size: (window.innerWidth || document.documentElement.clientWidth) <= 480 ? 11 : 12, weight: '600' }
+                }
+              }
+            }
+          }
+        });
+      }
+
       // Count-up helper for table numbers
       function animateTableCount(el, target, duration) {
         const start = performance.now();
@@ -1653,19 +1741,19 @@ function toggleProfile(button) {
         renderCollectionRate(statusData);
 
         const sorted = statusData.slice().sort((a, b) =>
-          parseDepositAmount(b["Total Unpaid"]) - parseDepositAmount(a["Total Unpaid"]));
+          getUnpaidMonthCount(b) - getUnpaidMonthCount(a));
 
         sorted.forEach((row, i) => {
           const tr = document.createElement("tr");
           tr.className = "ms-row";
           tr.style.animationDelay = (instant ? 0 : i * 70) + "ms";
 
-          const unpaid = parseDepositAmount(row["Total Unpaid"]);
+          const unpaidMonths = getUnpaidMonthCount(row);
           const expected = parseDepositAmount(row["Expected payments"]);
           const paid = parseDepositAmount(row["Total Paid"]);
           const pct = expected > 0 ? Math.min(Math.round((paid / expected) * 100), 100) : 0;
           const sheetStatus = String(row["Status"] || "").trim();
-          const statusLabel = sheetStatus || (unpaid > 0 ? 'Partial' : 'Paid');
+          const statusLabel = sheetStatus || (unpaidMonths > 0 ? 'Partial' : 'Paid');
           const statusCls = statusLabel.toLowerCase() === 'paid' ? 'ms-badge-paid'
             : statusLabel.toLowerCase() === 'partial' ? 'ms-badge-unpaid' : 'ms-badge-neutral';
 
@@ -1677,7 +1765,7 @@ function toggleProfile(button) {
               <span class="ms-bar"><span class="ms-bar-fill ${pct >= 100 ? 'ms-bar-full' : ''}"></span></span>
               <span class="ms-pct">${pct}%</span>
             </td>
-            <td><span class="ms-badge ${unpaid > 0 ? 'ms-badge-unpaid' : 'ms-badge-paid'}">${unpaid > 0 ? 'Due ' + unpaid : '✓ Paid Up'}</span></td>
+            <td><span class="ms-badge ${unpaidMonths > 0 ? 'ms-badge-unpaid' : 'ms-badge-paid'}">${unpaidMonths > 0 ? unpaidMonths : '✓ Paid Up'}</span></td>
             <td><span class="ms-paid">৳0</span></td>
           `;
           tbody.appendChild(tr);

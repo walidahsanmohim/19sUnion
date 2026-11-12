@@ -1,8 +1,17 @@
 /* 19's Union — minimal offline service worker (PWA-lite) */
 /* Bump the version whenever a cached asset changes, otherwise returning
  * visitors keep serving the STALE copy from the old cache.
- * v3 removed the client-side member passwords from js/main.js. */
-const CACHE_NAME = 'union-site-v3';
+ * v3 removed the client-side member passwords from js/main.js.
+ * v4 refreshed cached account assets for the unpaid-balance chart.
+ * v5 formats unpaid values as BDT in the chart and member table.
+ * v6 calculates the balance from sheet unpaid-month counts × ৳1,500.
+ * v7 restyles unpaid bars with a green gradient.
+ * v8 uses #FFFFFF for unpaid-chart text.
+ * v9 fixes desktop Member Status table column widths.
+ * v10 shows unpaid-month counts in the table.
+ * v11 updates the owner/member access interface and auth flow.
+ * v12 removes member-specific passwords; profile details are owner-only. */
+const CACHE_NAME = 'union-site-v12';
 
 const PRECACHE_URLS = ['./', './Index.html', './css/tailwind.css', './css/styles.css', './js/sw-register.js', './js/chart-theme.js', './js/clipboard.js', './js/main.js', './manifest.webmanifest'];
 
