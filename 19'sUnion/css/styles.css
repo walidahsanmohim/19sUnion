@@ -4054,12 +4054,12 @@ html, body { overflow-x: hidden; }
    .acc-table rule:
    1. Gives .ms-panel the same card look as the other panels and
       clips ALL overflow inside the card.
-   2. Tablet/Desktop (≥641px): table becomes a fixed layout that
+   2. Desktop (≥761px): table becomes a fixed layout that
       always fills the card exactly, so columns can never push
       wider than the box.
    3. Long names / badges truncate with "…" instead of escaping.
-   4. Mobile (≤640px) KEEPS the horizontal-swipe table with the
-      pinned name column, now fully contained inside the card.
+   4. Mobile and compact tablet rows reflow into labeled cards, so all eleven fields are
+      visible without a horizontal swipe or nested scrollbar.
    ============================================================ */
 
 /* --- 1. Panel card + hard clipping (matches sibling .acc-panel) --- */
@@ -4131,7 +4131,7 @@ html, body { overflow-x: hidden; }
 .ms-panel .ms-bar,
 .ms-panel .ms-pct { max-width: 100%; }
 
-/* --- 3. Tablet + Desktop (≥641px): fixed layout fills the card --- */
+/* --- 3. Wider screens: fixed layout fills the card --- */
 @media (min-width: 641px) {
   .ms-panel .acc-table-wrap {
     margin: 0;
@@ -4167,7 +4167,7 @@ html, body { overflow-x: hidden; }
   .ms-panel .acc-table td:nth-child(6) { width: 14%; }
 }
 
-/* --- 4. Mobile (≤640px): keep swipe + pinned name, contained --- */
+/* --- 4. Legacy sticky-name behavior, overridden by the final responsive layout --- */
 @media (max-width: 640px) {
   .ms-panel .acc-table-wrap {
     margin: 0;
@@ -4411,3 +4411,1154 @@ html, body { overflow-x: hidden; }
       to { opacity: 1; transform: translateY(0); }
     }
   
+
+/* ============================================================
+   REDESIGNED ACCOUNTS & FINANCIAL AUDIT DASHBOARD SUITE
+   ============================================================ */
+
+/* Executive Audit Health Pillars */
+.audit-pill {
+  transition: transform 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease;
+}
+.audit-pill:hover {
+  transform: translateY(-2px);
+  border-color: rgba(255, 255, 255, 0.15);
+  box-shadow: 0 8px 24px -6px rgba(0, 0, 0, 0.4);
+}
+
+/* November Hub Filter Buttons */
+.nov-filter-btn {
+  background: transparent;
+  color: #94a3b8;
+  cursor: pointer;
+  border: 1px solid transparent;
+}
+.nov-filter-btn:hover {
+  color: #ffffff;
+}
+.nov-filter-btn.active {
+  background: rgba(24, 183, 141, 0.2);
+  color: #34d399;
+  border-color: rgba(52, 211, 153, 0.35);
+}
+
+/* Ledger Filter Buttons */
+.ledger-filter-btn {
+  background: rgba(15, 23, 42, 0.6);
+  color: #94a3b8;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  cursor: pointer;
+}
+.ledger-filter-btn:hover {
+  color: #ffffff;
+  border-color: rgba(255, 255, 255, 0.2);
+}
+.ledger-filter-btn.active {
+  background: rgba(24, 183, 141, 0.2);
+  color: #34d399;
+  border-color: rgba(52, 211, 153, 0.35);
+}
+
+/* Venture Tab Buttons */
+.venture-tab-btn {
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+/* Tables in Accounts Dashboard */
+.acc-table th {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+}
+
+/* Custom Scrollbar for Ledger & Member Tables */
+.acc-table-wrap::-webkit-scrollbar,
+.overflow-x-auto::-webkit-scrollbar {
+  height: 6px;
+}
+.acc-table-wrap::-webkit-scrollbar-track,
+.overflow-x-auto::-webkit-scrollbar-track {
+  background: rgba(15, 23, 42, 0.6);
+  border-radius: 999px;
+}
+.acc-table-wrap::-webkit-scrollbar-thumb,
+.overflow-x-auto::-webkit-scrollbar-thumb {
+  background: rgba(148, 163, 184, 0.25);
+  border-radius: 999px;
+}
+.acc-table-wrap::-webkit-scrollbar-thumb:hover,
+.overflow-x-auto::-webkit-scrollbar-thumb:hover {
+  background: rgba(183, 255, 114, 0.5);
+}
+
+/* Responsive adjustments for Accounts on Small Devices */
+@media (max-width: 640px) {
+  .acc-audit-pillars {
+    grid-template-columns: repeat(2, 1fr);
+    gap: 8px;
+  }
+  .audit-pill {
+    padding: 10px;
+  }
+  .audit-pill span {
+    font-size: 10px;
+  }
+  .audit-pill div {
+    font-size: 14px;
+  }
+  .acc-nov-hub {
+    padding: 14px;
+  }
+  .acc-ventures-deck,
+  .acc-cash-ledger,
+  .ms-panel,
+  .acc-adv-tracker {
+    padding: 14px;
+  }
+}
+
+@media (max-width: 420px) {
+  .acc-audit-pillars {
+    grid-template-columns: 1fr;
+  }
+  #novMemberGrid {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+
+/* ============================================================
+   RESPONSIVE HARDENING & VIEWPORT DEFECT REPAIR
+   ============================================================ */
+
+html, body {
+  overflow-x: hidden !important;
+  max-width: 100vw !important;
+  box-sizing: border-box;
+}
+
+.app-body {
+  overflow-x: hidden !important;
+  max-width: 100vw !important;
+}
+
+#page-accounts, .page-content {
+  max-width: 100% !important;
+  overflow-x: hidden !important;
+}
+
+.dock-wrap {
+  max-width: 100vw !important;
+  box-sizing: border-box !important;
+  overflow: hidden !important;
+}
+
+.dock {
+  max-width: calc(100vw - 20px) !important;
+  box-sizing: border-box !important;
+}
+
+@media (max-width: 520px) {
+  .dock {
+    padding: 4px 6px !important;
+    gap: 2px !important;
+  }
+  .dock-logo {
+    padding: 4px 6px !important;
+  }
+  .dock-logo span {
+    display: none !important;
+  }
+  .dock-items .nav-btn {
+    padding: 8px 9px !important;
+  }
+  .dock-items .nav-btn span {
+    display: none !important;
+  }
+}
+
+/* Force .Account grid to break out of 3-column desktop layout on tablets and phones */
+@media (max-width: 768px) {
+  .Account {
+    display: grid !important;
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    grid-auto-rows: auto !important;
+    gap: 10px !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    box-sizing: border-box !important;
+  }
+  .Account .div1 {
+    grid-column: 1 / -1 !important;
+    grid-row: auto !important;
+    min-height: auto !important;
+    width: 100% !important;
+    box-sizing: border-box !important;
+    padding: 16px 14px !important;
+  }
+  .Account .div2,
+  .Account .div3,
+  .Account .div4,
+  .Account .div5,
+  .Account .div6 {
+    grid-column: auto !important;
+    grid-row: auto !important;
+    min-height: auto !important;
+    width: 100% !important;
+    min-width: 0 !important;
+    box-sizing: border-box !important;
+    padding: 12px 14px !important;
+  }
+  .Account .acc-info {
+    min-width: 0 !important;
+    overflow: hidden !important;
+  }
+  .Account .acc-info h3 {
+    font-size: 11px !important;
+    white-space: nowrap !important;
+    overflow: hidden !important;
+    text-overflow: ellipsis !important;
+  }
+  .Account .acc-value {
+    font-size: 20px !important;
+  }
+}
+
+@media (max-width: 480px) {
+  .Account {
+    grid-template-columns: 1fr !important;
+    gap: 8px !important;
+  }
+  .Account .div1,
+  .Account .div2,
+  .Account .div3,
+  .Account .div4,
+  .Account .div5,
+  .Account .div6 {
+    grid-column: 1 / -1 !important;
+    grid-row: auto !important;
+    padding: 12px 14px !important;
+  }
+  .Account .div1 .acc-value {
+    font-size: 24px !important;
+  }
+}
+
+/* Strict Container Isolation for Tables */
+.acc-table-wrap,
+.overflow-x-auto {
+  width: 100% !important;
+  max-width: 100% !important;
+  overflow-x: auto !important;
+  -webkit-overflow-scrolling: touch !important;
+  display: block !important;
+  box-sizing: border-box !important;
+}
+
+.acc-table,
+.overflow-x-auto table {
+  min-width: 600px !important;
+  width: 100% !important;
+}
+
+/* ==========================================================================
+   PROFESSIONAL DASHBOARD LAYER — Accounts page
+   Polishes charts + data sections. The top 6 KPI cards (.acc-card / #totalAmount
+   etc.) are intentionally NOT targeted here and stay unchanged.
+   ========================================================================== */
+
+:root {
+  --dash-bg: rgba(15, 23, 42, 0.5);
+  --dash-border: rgba(255, 255, 255, 0.07);
+  --dash-border-hover: rgba(255, 255, 255, 0.15);
+  --dash-text: #f1f5f9;
+  --dash-muted: #94a3b8;
+  --dash-shadow: 0 10px 30px -6px rgba(0, 0, 0, 0.55),
+    0 0 0 1px rgba(255, 255, 255, 0.04);
+  --dash-radius: 16px;
+  --dash-chart-h: 300px;
+}
+
+/* Section wrapper with vertical rhythm */
+.dash-section {
+  margin-bottom: 2.25rem;
+}
+
+/* Consistent section header: icon + title + subtitle (+ optional right actions) */
+.dash-head {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  margin-bottom: 1rem;
+}
+@media (min-width: 640px) {
+  .dash-head {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 1.1rem;
+  }
+}
+.dash-head .dash-left {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+}
+.dash-head h3 {
+  font-size: 1.125rem;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  color: var(--dash-text);
+  margin: 0;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+.dash-head h3 i {
+  font-size: 1.05rem;
+  filter: drop-shadow(0 0 6px rgba(255, 255, 255, 0.15));
+}
+.dash-head p {
+  font-size: 0.75rem;
+  color: var(--dash-muted);
+  margin: 0.18rem 0 0;
+  max-width: 44ch;
+  line-height: 1.5;
+}
+
+/* Polished glass panel used for charts & data cards */
+.dash-panel {
+  position: relative;
+  border: 1px solid var(--dash-border);
+  border-radius: var(--dash-radius);
+  background: rgba(15, 23, 42, 0.5);
+  backdrop-filter: blur(12px) saturate(120%);
+  -webkit-backdrop-filter: blur(12px) saturate(120%);
+  box-shadow: var(--dash-shadow);
+  overflow: hidden;
+}
+.dash-panel > * {
+  position: relative;
+  z-index: 1;
+}
+.dash-panel::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    135deg,
+    rgba(255, 255, 255, 0.03),
+    transparent 55%,
+    rgba(255, 255, 255, 0.01)
+  );
+  pointer-events: none;
+}
+
+/* Chart containers */
+.chart-box {
+  position: relative;
+  min-height: var(--dash-chart-h);
+}
+.chart-box canvas {
+  display: block;
+  max-height: var(--dash-chart-h);
+}
+
+/* Subtle section divider */
+.dash-divider {
+  height: 1px;
+  background: linear-gradient(90deg, transparent, var(--dash-border), transparent);
+  margin: 1.5rem 0;
+  border: none;
+}
+
+/* Table polish (audit / cash / equity ledgers) */
+.dash-table thead th {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--dash-muted);
+  background: rgba(2, 6, 23, 0.35);
+  border-bottom: 1px solid var(--dash-border);
+}
+.dash-table tbody tr {
+  border-bottom: 1px solid rgba(255, 255, 255, 0.04);
+  transition: background 0.2s ease;
+}
+.dash-table tbody tr:hover {
+  background: rgba(255, 255, 255, 0.03);
+}
+
+/* Venture card polish */
+.dash-venture-card {
+  border: 1px solid var(--dash-border);
+  border-radius: 12px;
+  background: rgba(15, 23, 42, 0.45);
+  backdrop-filter: blur(8px);
+  transition: transform 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease;
+}
+.dash-venture-card:hover {
+  transform: translateY(-2px);
+  border-color: var(--dash-border-hover);
+  box-shadow: 0 12px 28px -6px rgba(0, 0, 0, 0.6);
+}
+
+/* Filter / action pill buttons */
+.dash-pill {
+  font-size: 12px;
+  font-weight: 600;
+  transition: all 0.2s ease;
+}
+
+/* Progress / status bar refinement */
+.dash-meter {
+  height: 8px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.06);
+  overflow: hidden;
+  border: 1px solid rgba(255, 255, 255, 0.06);
+}
+.dash-meter-fill {
+  height: 100%;
+  border-radius: 999px;
+  transition: width 0.9s ease;
+}
+
+
+/* ==========================================================================
+   ACCOUNTS DASHBOARD — PROFESSIONAL POLISH
+   Complements the existing .acc-panel / .acc-card styles. The top 6 KPI
+   cards (.Account .div1–.div6 / .acc-card) are intentionally left unchanged.
+   ========================================================================== */
+
+.Account {
+  position: relative;
+  max-width: 1120px;
+  margin: 0 auto;
+}
+
+/* Dashboard sections: chart & table cards */
+.Account > .div7,
+.Account > .div8,
+.Account > .div9,
+.Account > .div10,
+.Account > .div11,
+.Account > .div12,
+.Account > .div13 {
+  position: relative;
+  border: 1px solid rgba(255, 255, 255, 0.07);
+  border-radius: 14px;
+  background: rgba(15, 23, 42, 0.45);
+  backdrop-filter: blur(10px) saturate(110%);
+  -webkit-backdrop-filter: blur(10px) saturate(110%);
+  box-shadow: 0 8px 24px -6px rgba(0, 0, 0, 0.5),
+    0 0 0 1px rgba(255, 255, 255, 0.03);
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+.Account > .div7::before,
+.Account > .div9::before,
+.Account > .div10::before,
+.Account > .div11::before,
+.Account > .div12::before,
+.Account > .div13::before,
+.Account > .div8::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(135deg, rgba(255, 255, 255, 0.03), transparent 50%, rgba(255, 255, 255, 0.01));
+  pointer-events: none;
+}
+
+/* Panel header (icon + title) inside each card */
+.Account > .div7 h2,
+.Account > .div8 h2,
+.Account > .div9 h2,
+.Account > .div10 h2,
+.Account > .div11 h2,
+.Account > .div12 h2,
+.Account > .div13 h2 {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  font-size: 1rem;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  color: #f1f5f9;
+  margin: 0;
+  padding: 0.85rem 1rem 0.5rem;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+}
+.Account > .div7 h2 i,
+.Account > .div8 h2 i,
+.Account > .div9 h2 i,
+.Account > .div10 h2 i,
+.Account > .div11 h2 i,
+.Account > .div12 h2 i,
+.Account > .div13 h2 i {
+  font-size: 1.05rem;
+  filter: drop-shadow(0 0 6px rgba(255, 255, 255, 0.15));
+}
+
+/* Chart boxes: consistent, breathable sizing */
+.Account .chart-box {
+  position: relative;
+  flex: 1;
+  min-height: 250px;
+  padding: 0 1rem 1.1rem;
+}
+.Account .chart-box canvas {
+  display: block;
+  max-height: 250px;
+}
+
+/* Member status table polish (.div8) */
+.Account .acc-table {
+  border-collapse: separate;
+  margin: 0;
+}
+.Account .acc-table thead th {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: #94a3b8;
+  background: rgba(2, 6, 23, 0.35);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+}
+.Account .acc-table tbody tr {
+  border-bottom: 1px solid rgba(255, 255, 255, 0.04);
+  transition: background 0.2s ease;
+}
+.Account .acc-table tbody tr:hover {
+  background: rgba(255, 255, 255, 0.03);
+}
+
+/* Responsive dashboard width */
+@media (max-width: 768px) {
+  .Account { max-width: 100%; }
+  .Account .chart-box { min-height: 220px; }
+}
+
+/* Polished lower dashboard panels; the six KPI cards above are untouched. */
+.Account > .div7 .chart-box,
+.Account > .div9 .chart-box,
+.Account > .div10 .chart-box,
+.Account > .div11 .chart-box,
+.Account > .div12 .chart-box,
+.Account > .div13 .chart-box {
+  min-height: 280px;
+  height: 300px;
+  max-height: none;
+  padding: 12px 18px 18px;
+  box-sizing: border-box;
+}
+.Account > .div9 .chart-box { height: 320px; }
+.Account > .div10 .chart-box,
+.Account > .div12 .chart-box,
+.Account > .div13 .chart-box { height: 340px; }
+.Account .chart-box canvas {
+  width: 100% !important;
+  max-height: none !important;
+}
+.Account .chart-empty {
+  min-height: 220px;
+  display: grid;
+  place-items: center;
+  margin: 0;
+  padding: 24px;
+  color: #94a3b8;
+  text-align: center;
+  font-size: 13px;
+}
+.Account .paid-ticker {
+  margin: 12px 16px 0;
+}
+.Account .acc-table-toolbar {
+  display: flex;
+  align-items: end;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 16px;
+}
+.acc-table-search,
+.acc-table-filter {
+  display: grid;
+  gap: 5px;
+  color: #94a3b8;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+.acc-table-search { flex: 1; max-width: 320px; }
+.acc-table-filter { min-width: 170px; }
+.acc-table-search input,
+.acc-table-filter select {
+  width: 100%;
+  min-height: 38px;
+  border: 1px solid rgba(255,255,255,0.1);
+  border-radius: 9px;
+  background: rgba(2,6,23,0.55);
+  color: #e2e8f0;
+  padding: 8px 10px;
+  outline: none;
+  letter-spacing: normal;
+  text-transform: none;
+}
+.acc-table-search input:focus,
+.acc-table-filter select:focus {
+  border-color: rgba(52,211,153,0.55);
+  box-shadow: 0 0 0 3px rgba(52,211,153,0.12);
+}
+.acc-table-wrap {
+  max-height: 470px;
+  overflow-y: auto !important;
+  border-top: 1px solid rgba(255,255,255,0.05);
+}
+.Account .acc-table { min-width: 760px !important; }
+.Account .acc-table th,
+.Account .acc-table td {
+  padding: 12px 14px;
+  vertical-align: middle;
+}
+.acc-member-name {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-width: 180px;
+  color: #f8fafc;
+  font-size: 12px;
+  font-weight: 650;
+  white-space: nowrap;
+}
+.acc-member-id {
+  flex: 0 0 auto;
+  padding: 3px 6px;
+  border-radius: 6px;
+  background: rgba(148,163,184,0.12);
+  color: #94a3b8;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 10px;
+}
+.acc-member-status {
+  display: inline-flex;
+  align-items: center;
+  border-radius: 999px;
+  padding: 4px 9px;
+  font-size: 10px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.acc-member-status.is-cleared {
+  color: #6ee7b7;
+  background: rgba(16,185,129,0.12);
+  border: 1px solid rgba(16,185,129,0.22);
+}
+.acc-member-status.is-due {
+  color: #fda4af;
+  background: rgba(244,63,94,0.12);
+  border: 1px solid rgba(244,63,94,0.22);
+}
+.acc-table-number { color: #cbd5e1; text-align: right; white-space: nowrap; }
+.acc-total-paid { color: #6ee7b7; font-weight: 700; }
+.acc-paid-progress { min-width: 110px; }
+.acc-paid-progress-label {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 5px;
+  color: #cbd5e1;
+  font-size: 10px;
+}
+.acc-paid-progress-label strong { color: #e2e8f0; }
+.acc-paid-track {
+  height: 5px;
+  border-radius: 999px;
+  overflow: hidden;
+  background: rgba(148,163,184,0.18);
+}
+.acc-paid-track span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, #18b78d, #b7ff72);
+}
+.acc-table-empty {
+  padding: 28px !important;
+  color: #94a3b8;
+  text-align: center;
+}
+@media (max-width: 640px) {
+  .Account > .div7 .chart-box,
+  .Account > .div9 .chart-box,
+  .Account > .div10 .chart-box,
+  .Account > .div11 .chart-box,
+  .Account > .div12 .chart-box,
+  .Account > .div13 .chart-box { padding: 10px 10px 14px; }
+  .Account .acc-table-toolbar { align-items: stretch; flex-direction: column; }
+  .acc-table-search,
+  .acc-table-filter { max-width: none; width: 100%; }
+}
+
+/* Member Status: fixed columns on desktop and readable, scroll-free rows on phones. */
+.Account .div8 .acc-table-wrap {
+  width: 100% !important;
+  max-width: 100% !important;
+  max-height: none !important;
+  height: auto !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  overflow: visible !important;
+  border-top: 1px solid rgba(255, 255, 255, 0.05);
+  box-sizing: border-box !important;
+}
+.Account .div8 .acc-table {
+  display: table !important;
+  width: 100% !important;
+  min-width: 0 !important;
+  max-width: 100% !important;
+  table-layout: fixed !important;
+}
+.Account .div8 .acc-table th,
+.Account .div8 .acc-table td {
+  min-width: 0 !important;
+  padding: 10px 8px !important;
+  overflow: hidden !important;
+  text-overflow: ellipsis;
+  white-space: normal !important;
+  vertical-align: middle;
+}
+.Account .div8 .acc-table th {
+  position: static !important;
+  white-space: normal !important;
+  line-height: 1.35;
+  letter-spacing: 0.08em;
+}
+.Account .div8 .acc-table .acc-table-groups th {
+  padding: 9px 5px !important;
+  background: rgba(24, 183, 141, 0.09);
+  color: #a7f3d0;
+  font-size: 9px;
+  letter-spacing: 0.07em;
+  text-align: center;
+}
+.Account .div8 .acc-table .acc-table-groups th:first-child {
+  border-radius: 9px 0 0 0;
+  text-align: left;
+}
+.Account .div8 .acc-table thead tr:nth-child(2) th {
+  padding: 8px 5px !important;
+  font-size: 8px;
+  letter-spacing: 0.045em;
+}
+.Account .div8 .acc-table td { font-size: 10px; }
+.Account .div8 .acc-table .acc-member-name { gap: 4px; font-size: 10px; }
+.Account .div8 .acc-member-id { padding: 2px 4px; font-size: 8px; }
+.Account .div8 .acc-member-status { padding: 3px 6px; font-size: 9px; }
+.Account .div8 .acc-table-number { font-size: 10px; }
+.Account .div8 .acc-member-name {
+  min-width: 0 !important;
+  flex-wrap: wrap;
+  gap: 6px;
+  white-space: normal !important;
+  overflow-wrap: anywhere;
+}
+.Account .div8 .acc-member-name > span:last-child { min-width: 0; }
+.Account .div8 .acc-member-status.is-paid,
+.Account .div8 .acc-member-status.is-cleared {
+  color: #6ee7b7;
+  background: rgba(16, 185, 129, 0.12);
+  border-color: rgba(16, 185, 129, 0.28);
+}
+.Account .div8 .acc-member-status.is-unpaid,
+.Account .div8 .acc-member-status.is-due {
+  color: #fda4af;
+  background: rgba(244, 63, 94, 0.12);
+  border-color: rgba(244, 63, 94, 0.28);
+}
+.Account .div8 .acc-table-number { text-align: center; white-space: nowrap; }
+.Account .div8 .acc-paid-progress { width: 100%; min-width: 0 !important; }
+.Account .div8 .acc-paid-progress-label { gap: 3px; font-size: 9px; }
+.Account .div8 .acc-table-empty { text-overflow: clip; }
+.Account .div8 .acc-capital-paid { color: #6ee7b7 !important; font-weight: 650; }
+.Account .div8 .acc-capital-profit { color: #6ee7b7 !important; }
+.Account .div8 .acc-capital-profit.is-negative { color: #fda4af !important; }
+.Account .div8 .acc-capital-equity { color: #b7ff72 !important; font-weight: 750; }
+.Account .div8 .acc-table tfoot th,
+.Account .div8 .acc-table tfoot td {
+  padding: 11px 5px !important;
+  border-top: 1px solid rgba(52, 211, 153, 0.22);
+  border-bottom: 0;
+  background: rgba(16, 185, 129, 0.075);
+  font-weight: 750;
+}
+.Account .div8 .acc-table tfoot th {
+  color: #a7f3d0;
+  font-size: 9px;
+  text-align: left;
+}
+
+@media (max-width: 1000px) {
+  .Account .div8 .acc-table-wrap {
+    max-height: none !important;
+    overflow: visible !important;
+    overflow-x: visible !important;
+    overflow-y: visible !important;
+    border-top: 0;
+  }
+  .Account .div8 .acc-table {
+    display: block !important;
+    table-layout: auto !important;
+  }
+  .Account .div8 .acc-table colgroup { display: none !important; }
+  .Account .div8 .acc-table thead { display: none !important; }
+  .Account .div8 .acc-table tbody {
+    display: grid !important;
+    width: 100% !important;
+    gap: 9px;
+  }
+  .Account .div8 .acc-table tfoot {
+    display: grid !important;
+    width: 100% !important;
+    margin-top: 9px;
+  }
+  .Account .div8 .acc-table tbody tr {
+    display: grid !important;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 6px 12px;
+    width: 100% !important;
+    min-width: 0 !important;
+    padding: 10px 12px !important;
+    border: 1px solid rgba(148, 163, 184, 0.14) !important;
+    border-radius: 14px;
+    background: rgba(15, 23, 42, 0.28);
+    box-sizing: border-box;
+  }
+  .Account .div8 .acc-table tfoot tr {
+    display: grid !important;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 6px 12px;
+    width: 100% !important;
+    padding: 10px 12px !important;
+    border: 1px solid rgba(52, 211, 153, 0.24) !important;
+    border-radius: 14px;
+    background: rgba(16, 185, 129, 0.075);
+    box-sizing: border-box;
+  }
+  .Account .div8 .acc-table tbody tr:hover { background: rgba(255, 255, 255, 0.035); }
+  .Account .div8 .acc-table tbody td {
+    display: flex !important;
+    flex-direction: column;
+    align-items: flex-start;
+    justify-content: center;
+    width: auto !important;
+    min-width: 0 !important;
+    max-width: none !important;
+    min-height: 40px;
+    padding: 3px 2px !important;
+    overflow: visible !important;
+    position: static !important;
+    left: auto !important;
+    z-index: auto !important;
+    border: 0 !important;
+    background: transparent !important;
+    box-shadow: none !important;
+    text-align: left !important;
+    text-overflow: clip;
+    white-space: normal !important;
+    overflow-wrap: anywhere;
+    font-size: 12px;
+  }
+  .Account .div8 .acc-table tbody td::before {
+    content: attr(data-label);
+    display: block;
+    margin-bottom: 4px;
+    color: #94a3b8;
+    font-size: 9px;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    line-height: 1.2;
+    text-transform: uppercase;
+  }
+  .Account .div8 .acc-table tfoot th,
+  .Account .div8 .acc-table tfoot td {
+    display: flex !important;
+    flex-direction: column;
+    align-items: flex-start;
+    justify-content: center;
+    min-width: 0 !important;
+    min-height: 42px;
+    padding: 3px 2px !important;
+    border: 0 !important;
+    border-radius: 0 !important;
+    background: transparent !important;
+    text-align: left !important;
+    white-space: normal !important;
+    overflow-wrap: anywhere;
+  }
+  .Account .div8 .acc-table tfoot th {
+    grid-column: 1 / -1;
+    min-height: 32px;
+    color: #a7f3d0;
+  }
+  .Account .div8 .acc-table tfoot td::before {
+    content: attr(data-label);
+    display: block;
+    margin-bottom: 4px;
+    color: #94a3b8;
+    font-size: 9px;
+    font-weight: 700;
+    letter-spacing: 0.055em;
+    line-height: 1.2;
+    text-transform: uppercase;
+  }
+  .Account .div8 .acc-table tfoot td:last-child { grid-column: 1 / -1; }
+  .Account .div8 .acc-table tbody td:first-child,
+  .Account .div8 .acc-table tbody td:nth-child(4),
+  .Account .div8 .acc-table tbody td:nth-child(11) { grid-column: 1 / -1; }
+  .Account .div8 .acc-table tbody td:first-child { min-height: 34px; }
+  .Account .div8 .acc-table tbody td:first-child::before { display: none; }
+  .Account .div8 .acc-table tfoot th::before { display: none; }
+  .Account .div8 .acc-table tbody td:nth-child(2),
+  .Account .div8 .acc-table tbody td:nth-child(3),
+  .Account .div8 .acc-table tbody td:nth-child(5),
+  .Account .div8 .acc-table tbody td:nth-child(6) { grid-column: span 1; }
+  .Account .div8 .acc-member-name { gap: 7px; font-size: 12px; }
+  .Account .div8 .acc-member-id { font-size: 9px; }
+  .Account .div8 .acc-table-number { text-align: left !important; }
+  .Account .div8 .acc-paid-progress { width: 100%; }
+  .Account .div8 .acc-paid-progress-label { width: 100%; font-size: 10px; }
+  .Account .div8 .acc-paid-track { height: 6px; }
+  .Account .div8 .acc-table tbody td.acc-table-empty {
+    grid-column: 1 / -1;
+    align-items: center;
+    min-height: 48px;
+    text-align: center !important;
+  }
+  .Account .div8 .acc-table tbody td.acc-table-empty::before { display: none; }
+}
+
+/* Payment confirmation toast for newly paid current-cycle records. */
+.acc-paid-toast {
+  position: fixed;
+  z-index: 11000;
+  right: 24px;
+  bottom: 24px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: min(430px, calc(100vw - 32px));
+  padding: 14px 15px;
+  border: 1px solid rgba(52, 211, 153, 0.28);
+  border-radius: 14px;
+  background: rgba(9, 27, 31, 0.96);
+  box-shadow: 0 18px 45px rgba(0, 0, 0, 0.42), 0 0 0 1px rgba(16, 185, 129, 0.08);
+  color: #ecfdf5;
+  opacity: 0;
+  transform: translate3d(0, 12px, 0);
+  pointer-events: none;
+  transition: opacity 180ms ease, transform 180ms ease;
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+}
+.acc-paid-toast[hidden] { display: none !important; }
+.acc-paid-toast.is-visible { opacity: 1; transform: translate3d(0, 0, 0); pointer-events: auto; }
+.acc-paid-toast-icon {
+  display: grid;
+  place-items: center;
+  flex: 0 0 36px;
+  width: 36px;
+  height: 36px;
+  border-radius: 11px;
+  background: rgba(16, 185, 129, 0.14);
+  color: #6ee7b7;
+  font-size: 17px;
+}
+.acc-paid-toast-copy { display: grid; gap: 3px; min-width: 0; flex: 1; }
+.acc-paid-toast-copy strong { color: #a7f3d0; font-size: 13px; font-weight: 750; }
+.acc-paid-toast-copy > span { color: #cbd5e1; font-size: 12px; line-height: 1.45; overflow-wrap: anywhere; }
+.acc-paid-toast button {
+  display: grid;
+  place-items: center;
+  flex: 0 0 30px;
+  width: 30px;
+  height: 30px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: #94a3b8;
+  cursor: pointer;
+}
+.acc-paid-toast button:hover { background: rgba(255, 255, 255, 0.07); color: #f8fafc; }
+@media (max-width: 640px) {
+  .acc-paid-toast { right: 12px; bottom: 82px; width: auto; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .acc-paid-toast { transition: none; }
+}
+
+/* Keep the Total Amount hero at two-thirds width on compact screens too. */
+@media (max-width: 768px) {
+  .Account {
+    grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+    grid-auto-rows: minmax(108px, auto) !important;
+    gap: clamp(6px, 1.8vw, 12px) !important;
+  }
+  .Account > .div1,
+  .Account > .div2,
+  .Account > .div3,
+  .Account > .div4,
+  .Account > .div5,
+  .Account > .div6 {
+    min-width: 0 !important;
+    min-height: 112px !important;
+    padding: clamp(6px, 1.6vw, 12px) 5px !important;
+    border-radius: 16px !important;
+    box-sizing: border-box !important;
+  }
+  .Account > .div1 {
+    grid-column: 1 / 3 !important;
+    grid-row: 1 / 3 !important;
+    min-height: 232px !important;
+    padding: 14px !important;
+    gap: 10px !important;
+    border-radius: 20px !important;
+  }
+  .Account > .div2 { grid-column: 3 !important; grid-row: 1 !important; }
+  .Account > .div3 { grid-column: 3 !important; grid-row: 2 !important; }
+  .Account > .div4 { grid-column: 1 !important; grid-row: 3 !important; }
+  .Account > .div5 { grid-column: 2 !important; grid-row: 3 !important; }
+  .Account > .div6 { grid-column: 3 !important; grid-row: 3 !important; }
+
+  .Account > .div1 .acc-icon {
+    flex: 0 0 clamp(34px, 10vw, 64px) !important;
+    width: clamp(34px, 10vw, 64px) !important;
+    height: clamp(34px, 10vw, 64px) !important;
+    margin: 0 !important;
+    font-size: clamp(15px, 3.8vw, 26px) !important;
+  }
+  .Account > .div1 .acc-info { min-width: 0 !important; overflow: visible !important; }
+  .Account > .div1 .acc-info h3 {
+    font-size: clamp(9px, 1.7vw, 13px) !important;
+    white-space: normal !important;
+    overflow: visible !important;
+    text-overflow: clip !important;
+  }
+  .Account > .div1 .acc-value {
+    font-size: clamp(16px, 5.2vw, 32px) !important;
+    overflow-wrap: anywhere !important;
+  }
+  .Account > .div1 .acc-trend {
+    max-width: 100% !important;
+    padding: 5px 8px !important;
+    font-size: clamp(7px, 1.5vw, 11px) !important;
+    white-space: normal !important;
+  }
+
+  .Account > .div2,
+  .Account > .div3,
+  .Account > .div4,
+  .Account > .div5,
+  .Account > .div6 {
+    display: flex !important;
+    flex-direction: column !important;
+    align-items: center !important;
+    justify-content: center !important;
+    gap: 4px !important;
+    overflow: hidden !important;
+    text-align: center !important;
+  }
+  .Account > .div2 .acc-icon,
+  .Account > .div3 .acc-icon,
+  .Account > .div4 .acc-icon,
+  .Account > .div5 .acc-icon,
+  .Account > .div6 .acc-icon {
+    display: flex !important;
+    flex: 0 0 clamp(28px, 7.5vw, 42px) !important;
+    width: clamp(28px, 7.5vw, 42px) !important;
+    height: clamp(28px, 7.5vw, 42px) !important;
+    margin: 0 !important;
+    font-size: clamp(12px, 3vw, 18px) !important;
+  }
+  .Account > .div2 .acc-info,
+  .Account > .div3 .acc-info,
+  .Account > .div4 .acc-info,
+  .Account > .div5 .acc-info,
+  .Account > .div6 .acc-info {
+    display: flex !important;
+    flex-direction: column !important;
+    align-items: center !important;
+    justify-content: center !important;
+    gap: 2px !important;
+    width: 100% !important;
+    min-width: 0 !important;
+    overflow: visible !important;
+    text-align: center !important;
+  }
+  .Account > .div2 .acc-info h3,
+  .Account > .div3 .acc-info h3,
+  .Account > .div4 .acc-info h3,
+  .Account > .div5 .acc-info h3,
+  .Account > .div6 .acc-info h3 {
+    min-height: 2.2em !important;
+    width: 100% !important;
+    margin: 0 !important;
+    font-size: clamp(7.5px, 1.6vw, 11px) !important;
+    line-height: 1.15 !important;
+    white-space: normal !important;
+    overflow: visible !important;
+    text-overflow: clip !important;
+  }
+  .Account > .div2 .acc-value,
+  .Account > .div3 .acc-value,
+  .Account > .div4 .acc-value,
+  .Account > .div5 .acc-value,
+  .Account > .div6 .acc-value {
+    width: 100% !important;
+    margin: 0 !important;
+    font-size: clamp(10px, 3.4vw, 18px) !important;
+    line-height: 1.15 !important;
+    white-space: normal !important;
+    overflow-wrap: anywhere !important;
+    text-align: center !important;
+  }
+  .Account > .div2 .acc-trend,
+  .Account > .div3 .acc-trend,
+  .Account > .div4 .acc-trend,
+  .Account > .div5 .acc-trend,
+  .Account > .div6 .acc-trend {
+    max-width: 100% !important;
+    font-size: clamp(7px, 1.3vw, 9px) !important;
+    line-height: 1.15 !important;
+    white-space: normal !important;
+    text-align: center !important;
+  }
+
+  .Account > .div7,
+  .Account > .div8,
+  .Account > .div9,
+  .Account > .div10,
+  .Account > .div11,
+  .Account > .div12,
+  .Account > .div13 {
+    grid-column: 1 / -1 !important;
+    grid-row: auto !important;
+  }
+}
+
+@media (max-width: 640px) {
+  .Account > .div7 { min-width: 0 !important; }
+  .Account > .div7 .chart-box {
+    min-height: 0 !important;
+    max-height: none !important;
+    padding: 8px 10px 10px !important;
+    overflow: hidden;
+  }
+  .Account > .div7 .chart-empty {
+    min-height: 0 !important;
+    height: 100%;
+  }
+}

@@ -38,7 +38,7 @@
 
   <!-- Service worker registration (offline PWA-lite support) -->
   <script src="js/sw-register.js"></script>
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; style-src 'unsafe-inline' 'self' https://fonts.googleapis.com https://cdnjs.cloudflare.com; font-src https://fonts.gstatic.com https://cdnjs.cloudflare.com; img-src https: data:; manifest-src 'self'; connect-src https://script.google.com https://script.googleusercontent.com; base-uri 'none'; form-action 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net https://docs.google.com; style-src 'unsafe-inline' 'self' https://fonts.googleapis.com https://cdnjs.cloudflare.com; font-src https://fonts.gstatic.com https://cdnjs.cloudflare.com; img-src https: data:; manifest-src 'self'; connect-src https://script.google.com https://script.googleusercontent.com; base-uri 'none'; form-action 'none'">
   <title>19's Union</title>
   <!-- Address-bar favicon (logo from Google Drive, direct-served via lh3) -->
   <link rel="icon" href="https://lh3.googleusercontent.com/d/1OqVeAKGM3nJfTYy0S7go8QE0QoDaXH44" sizes="any">
@@ -59,6 +59,22 @@
   <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;500;600;700;800&family=Inter:wght@300;400;500;600;700;800&family=Hind+Siliguri:wght@400;500;600;700&display=swap" rel="stylesheet">
 
 <link rel="stylesheet" href="css/styles.css">
+  <style>
+    /* Investment Portfolio panel (div12) — all-ventures chart & detail register */
+    .investment-portfolio-chart-box { min-height: 300px; }
+    .investment-details-wrap { overflow: auto; border: 1px solid rgba(255,255,255,0.08); border-radius: 10px; margin-top: 12px; }
+    .investment-details-table { width: 100%; border-collapse: collapse; font-size: 12px; }
+    .investment-details-table th { background: rgba(255,255,255,0.04); color: #94a3b8; text-transform: uppercase; letter-spacing: 0.05em; font-size: 10px; text-align: left; padding: 7px 8px; border-bottom: 1px solid rgba(255,255,255,0.1); }
+    .investment-details-table td[data-align="right"], .investment-details-table th[data-align="right"] { text-align: right; }
+    .investment-details-table td { padding: 6px 8px; border-bottom: 1px solid rgba(255,255,255,0.06); color: #e2e8f0; }
+    .investment-details-table tr:last-child td { border-bottom: none; }
+    .investment-details-table tr:hover { background: rgba(255,255,255,0.03); }
+    .investment-details-empty { color: #94a3b8; text-align: center; padding: 16px; font-size: 12px; }
+    .inv-status { display: inline-block; padding: 2px 8px; border-radius: 10px; font-size: 10px; font-weight: 600; text-transform: capitalize; }
+    .inv-status-running { background: rgba(24,183,141,0.15); color: #34d399; }
+    .inv-status-completed { background: rgba(148,163,184,0.15); color: #94a3b8; }
+    .inv-status-pending { background: rgba(245,158,66,0.15); color: #fbbf24; }
+  </style>
 </head>
 <body class="text-slate-100 font-sans antialiased flex flex-col min-h-screen app-body">
 
@@ -388,7 +404,7 @@
                 Our Core <span class="text-transparent bg-clip-text bg-gradient-to-r from-blue-400 to-cyan-400">Members</span>
               </h2>
               <p class="text-slate-400 mt-3 max-w-xl text-sm md:text-base leading-relaxed">
-                Public directory showing photos, names, and IDs. Profile details are visible to the owner only.
+                Public member directory — photos, names, IDs, and full profile details for all members.
               </p>
             </div>
 
@@ -410,67 +426,9 @@
           </div>
         </div>
 
-<!-- Separate owner access; member photos, names, and IDs stay public. -->
-        <div class="flex justify-end mb-6">
-          <button id="viewer-access-btn" class="viewer-access-btn" onclick="toggleViewerLogin(true)">
-            <i class="fa-solid fa-user-shield"></i> Owner Access
-          </button>
-        </div>
-
+<!-- All member details are public — no login required. -->
         <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-7" id="member-grid">
-          <!-- Member cards always show photo, name, and ID; details are owner-protected. -->
-        </div>
-
-        <!-- ===== OWNER LOGIN MODAL ===== -->
-        <div id="viewer-login-modal" class="viewer-login-modal" style="display:none;">
-          <div class="viewer-login-card">
-            <button class="viewer-modal-close" onclick="toggleViewerLogin(false)" aria-label="Close"><i class="fa-solid fa-times"></i></button>
-            <h3 class="viewer-modal-title">🔐 Owner Login</h3>
-            <p class="viewer-modal-sub">Owner credentials reveal all member profiles for a short, read-only session.</p>
-            <div class="viewer-form-group mb-3">
-              <label class="viewer-field-label" for="owner-pass">Owner Pass</label>
-              <input type="password" id="owner-pass" class="viewer-input" placeholder="Enter owner pass" autocomplete="off" onkeydown="if(event.key==='Enter'){event.preventDefault();handleOwnerLogin();}">
-            </div>
-            <div class="viewer-form-group mb-4">
-              <label class="viewer-field-label" for="owner-key">Secret Key</label>
-              <input type="password" id="owner-key" class="viewer-input" placeholder="Enter secret key" autocomplete="off" onkeydown="if(event.key==='Enter'){event.preventDefault();handleOwnerLogin();}">
-            </div>
-            <div class="viewer-form-actions flex gap-2">
-              <button class="viewer-login-btn" onclick="handleOwnerLogin()"><i class="fa-solid fa-sign-in"></i> Unlock All Cards</button>
-              <button class="viewer-cancel-btn" onclick="toggleViewerLogin(false)"><i class="fa-solid fa-times"></i> Cancel</button>
-            </div>
-            <div id="viewer-login-msg" class="viewer-msg mt-3 text-sm"></div>
-          </div>
-        </div>
-
-        <!-- ===== ALL MEMBER DETAILS (owner session only, read-only) ===== -->
-        <div id="all-members-details" class="all-members-details" style="display:none; margin-top:2rem;">
-          <div class="all-members-header flex flex-col md:flex-row justify-between items-end gap-3 mb-4">
-            <div>
-              <h3 class="all-members-title">📋 Owner View — All Member Details</h3>
-              <p class="all-members-sub">All cards are open for this owner session. Read-only; no edit or delete access.</p>
-            </div>
-            <button class="viewer-logout-btn" onclick="viewerLogout()"><i class="fa-solid fa-sign-out-alt"></i> Logout</button>
-          </div>
-          <div class="overflow-x-auto rounded-2xl border border-slate-800 bg-slate-950/60 shadow-[0_10px_40px_rgba(0,0,0,0.35)]">
-            <table class="all-members-table w-full text-left border-collapse">
-              <thead>
-                <tr class="border-b border-slate-800">
-                  <th class="all-members-th px-4 py-3 text-xs font-bold text-slate-400 uppercase">Member ID</th>
-                  <th class="all-members-th px-4 py-3 text-xs font-bold text-slate-400 uppercase">Name</th>
-                  <th class="all-members-th px-4 py-3 text-xs font-bold text-slate-400 uppercase">Phone</th>
-                  <th class="all-members-th px-4 py-3 text-xs font-bold text-slate-400 uppercase">Email</th>
-                  <th class="all-members-th px-4 py-3 text-xs font-bold text-slate-400 uppercase">Father's Name</th>
-                  <th class="all-members-th px-4 py-3 text-xs font-bold text-slate-400 uppercase">Mother's Name</th>
-                  <th class="all-members-th px-4 py-3 text-xs font-bold text-slate-400 uppercase">NID / Birth No</th>
-                  <th class="all-members-th px-4 py-3 text-xs font-bold text-slate-400 uppercase">Nominee</th>
-                  <th class="all-members-th px-4 py-3 text-xs font-bold text-slate-400 uppercase">Address</th>
-                  <th class="all-members-th px-4 py-3 text-xs font-bold text-slate-400 uppercase">Access</th>
-                </tr>
-              </thead>
-              <tbody id="all-members-table-body"></tbody>
-            </table>
-          </div>
+          <!-- Member cards show photo, name, ID, and full profile details. -->
         </div>
       </section>
     </div>
@@ -542,20 +500,41 @@
           </div>
           <!-- div7: Current Status Chart (spans 3 cols, 2 rows) -->
           <div class="div7 acc-panel">
-            <h2><i class="fa-solid fa-user-group"></i> Current Status (Paid / Partial)</h2>
+            <h2><i class="fa-solid fa-user-group"></i> Current Payments by Member</h2>
             <div class="paid-ticker">
               <span class="paid-ticker-icon"><i class="fa-solid fa-circle-check"></i></span>
               <span class="paid-ticker-text" id="paidTickerText">Loading payments…</span>
             </div>
-            <div class="chart-box"><canvas id="currentStatusChart" role="img" aria-label="Current status of paid and partial contributions per member"></canvas></div>
+            <div class="chart-box"><canvas id="currentStatusChart" role="img" aria-label="All members are listed; paid members have outlined contribution bars, while unpaid or partial members have no bar"></canvas></div>
           </div>
           <!-- div8: Member Status Table (spans 3 cols, 2 rows) -->
           <div class="div8 ms-panel">
             <h2><i class="fa-solid fa-list-check" aria-hidden="true"></i> Member Status</h2>
+            <div class="acc-table-toolbar">
+              <label class="acc-table-search">
+                <span>Search members</span>
+                <input id="accMemberSearch" type="search" autocomplete="off" placeholder="Name or member ID">
+              </label>
+              <label class="acc-table-filter">
+                <span>Show</span>
+                <select id="accMemberFilterSelect">
+                  <option value="all">All members</option>
+                  <option value="unpaid">Unpaid</option>
+                  <option value="paid">Paid</option>
+                </select>
+              </label>
+            </div>
             <div class="acc-table-wrap">
               <table class="acc-table">
-                <thead><tr><th scope="col">Member Name</th><th scope="col">Status</th><th scope="col">Expected</th><th scope="col">Paid %</th><th scope="col">Unpaid Months</th><th scope="col">Total Paid</th></tr></thead>
-                <tbody id="memberStatusTable"><tr><td colspan="6" style="text-align:center;color:#64748b">Loading…</td></tr></tbody>
+                <colgroup><col style="width:14%"></colgroup>
+                <colgroup><col style="width:7%"><col style="width:7%"><col style="width:12%"><col style="width:5%"><col style="width:5%"></colgroup>
+                <colgroup><col style="width:9%"><col style="width:8%"><col style="width:8%"><col style="width:11%"><col style="width:14%"></colgroup>
+                <thead>
+                  <tr class="acc-table-groups"><th scope="col" rowspan="2">Member</th><th scope="colgroup" colspan="5">Payment Status</th><th scope="colgroup" colspan="5">Member Capital &amp; Profit</th></tr>
+                  <tr><th scope="col">Status</th><th scope="col">Expected mo.</th><th scope="col">Paid Progress</th><th scope="col">Unpaid mo.</th><th scope="col">Paid mo.</th><th scope="col">Total Paid</th><th scope="col">Total Adv.</th><th scope="col">Profit Share</th><th scope="col">Contributed Capital</th><th scope="col">Total Equity</th></tr>
+                </thead>
+                <tbody id="memberStatusTable"><tr><td colspan="11" class="acc-table-empty">Loading member data…</td></tr></tbody>
+                <tfoot id="memberStatusTotals"></tfoot>
               </table>
             </div>
           </div>
@@ -571,25 +550,32 @@
           </div>
           <!-- div10: Advances Chart (spans 2 rows) -->
           <div class="div10 acc-panel">
-            <h2><i class="fa-solid fa-hand-holding-dollar"></i> Advances (1st / 2nd)</h2>
-            <div class="chart-box"><canvas id="advanceChart" role="img" aria-label="First and second advance amounts per member"></canvas></div>
+            <h2><i class="fa-solid fa-hand-holding-dollar"></i> Advance Progress by Member</h2>
+            <div class="chart-box"><canvas id="advanceChart" role="img" aria-label="All members are listed; a half-height gradient bar shows one advance, a full-height bar shows both, and members with no advance have no bar"></canvas></div>
           </div>
           <!-- div11: Profit Chart (spans 3 cols, 2 rows) -->
           <div class="div11 acc-panel">
             <h2><i class="fa-solid fa-arrow-trend-up"></i> Profit Growth</h2>
             <div class="chart-box"><canvas id="profitChart" role="img" aria-label="Monthly net profit growth line chart"></canvas></div>
           </div>
-          <!-- div12: Member Deposits Chart (spans 3 cols, 2 rows) -->
+          <!-- div12: All-investments chart and detailed investment register -->
           <div class="div12 acc-panel">
-            <h2><i class="fa-solid fa-chart-line"></i> Member Deposits</h2>
-            <div class="chart-box"><canvas id="depositChart" role="img" aria-label="Total deposit amount per member bar chart"></canvas></div>
+            <h2><i class="fa-solid fa-chart-column" aria-hidden="true"></i> Investment Portfolio · All Ventures</h2>
+            <p class="investment-summary-note">Principal invested by venture. Select or tap a bar for dates, duration, returns, status and ROI.</p>
+            <div class="chart-box investment-portfolio-chart-box"><canvas id="investmentPortfolioChart" role="img" aria-label="Invested principal for every venture, with dates, duration, profit and return details available on each bar"></canvas></div>
+            <div class="investment-details-wrap">
+              <table class="investment-details-table" aria-label="Detailed records for every investment">
+                <colgroup><col style="width:18%"><col style="width:9%"><col style="width:9%"><col style="width:7%"><col style="width:8%"><col style="width:10%"><col style="width:9%"><col style="width:9%"><col style="width:9%"><col style="width:8%"><col style="width:4%"></colgroup>
+                <thead><tr><th scope="col">Investment / Venture</th><th scope="col">Start</th><th scope="col">End</th><th scope="col">Days</th><th scope="col">Status</th><th scope="col">Principal</th><th scope="col">Daily Profit</th><th scope="col">Realized Profit</th><th scope="col">Projected Profit</th><th scope="col">Total Profit</th><th scope="col">ROI</th></tr></thead>
+                <tbody id="investmentDetailsTable"><tr><td colspan="11" class="investment-details-empty">Loading investment records…</td></tr></tbody>
+              </table>
+            </div>
           </div>
           <!-- div13: Unpaid Balance by Member (ranked for follow-up) -->
           <div class="div13 acc-panel">
             <h2><i class="fa-solid fa-hand-holding-dollar" aria-hidden="true"></i> Unpaid Balance by Member</h2>
             <div class="chart-box"><canvas id="unpaidBalanceChart" role="img" aria-label="Unpaid balance in BDT per member, calculated as unpaid monthly deposits multiplied by 1,500 taka"></canvas></div>
           </div>
-
         </div>
 
       </section>
@@ -597,6 +583,12 @@
     </div>
 
 </main>
+
+  <div id="acc-paid-toast" class="acc-paid-toast" role="status" aria-live="polite" aria-atomic="true" hidden>
+    <span class="acc-paid-toast-icon"><i class="fa-solid fa-circle-check" aria-hidden="true"></i></span>
+    <span class="acc-paid-toast-copy"><strong>Payment received</strong><span id="acc-paid-toast-text"></span></span>
+    <button id="acc-paid-toast-close" type="button" aria-label="Dismiss payment notification"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>
+  </div>
 
   <!-- FOOTER -->
   <footer class="site-footer">

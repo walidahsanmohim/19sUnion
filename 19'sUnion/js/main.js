@@ -156,11 +156,6 @@ return `${toBanglaNumerals(bDay)}${banglaMonths[bMonth]}, ${toBanglaNumerals(bYe
         return;
       }
 
-      // Remove unlocked member data when leaving the member page.
-      if (current && current.id === 'page-members' && pageId !== 'members') {
-        viewerLogout();
-      }
-
       // Update nav highlight + slide the dock indicator
       document.querySelectorAll('.nav-btn').forEach(btn => { btn.classList.remove('active-link'); btn.removeAttribute('aria-current'); });
       const navBtn = document.getElementById(`nav-${pageId}`);
@@ -295,12 +290,8 @@ const typeSpeed = 75;      // ms per character while typing
       const u = String(url || '').trim();
       return /^https:\/\//i.test(u) ? escapeHtml(u) : '';
     }
-    // PUBLIC member directory — photo + name + member id ONLY.
-    // ⚠️ SECURITY: no pass, phone, email, NID or address lives in this file
-    // any more. Those are released one member at a time by the backend
-    // ownerViewAllMembers action after the owner pass and key are verified.
-    // This array is only a FALLBACK for when the API is unreachable; the
-    // live directory is fetched from the Apps Script endpoint on load.
+    // Public member directory fallback — all fields from the sheet.
+    // Used when the live API is unreachable.
     const membersDirectory = [
       { member_id: "M001", name: "Mohammed Shaker Hossen", photo: "https://drive.google.com/file/d/1AzzoTf-mtGGbcdM5fx8-UVGhkKOpi9wf/view?usp=drive_link" },
       { member_id: "M002", name: "Abu Naim Bin Habib",     photo: "https://drive.google.com/file/d/1ChX2ZMHGL_Op0jLxofSljKf5hP260Vg-/view?usp=drive_link" },
@@ -317,57 +308,45 @@ const typeSpeed = 75;      // ms per character while typing
 
     // Live directory (from the sheet) — replaces the fallback above.
     let membersData = membersDirectory.slice();
-    // Owner-opened member details, kept only in page memory for this session.
-    const ownerOpenedMemberData = {};
 
     const MEMBER_API_URL = "https://script.google.com/macros/s/AKfycbyUhHfLLAudwQz9Dd80bXfQlStNrSfREoO2HaJm77teAMg8ZuuIzDVzlD7fDggRmbVW/exec";
-    // 🛠️ Public member cards + 🔐 OWNER-ONLY DETAIL LOCK
-    // ============================================================
-    // The directory is ALWAYS VISIBLE to the public, but only as
-    // photos + names (with member ID). Every other detail (phone,
-    // email, parents, NID, nominee, address) stays locked until owner access.
-    //
-    // ⚠️ SECURITY: owner credentials are checked server-side. The browser never holds them and never
-    // holds any member PII, so "View Source" reveals nothing private.
-    // ============================================================
+    // All member directory fields are public — no login required.
 
     const memberGrid = document.getElementById('member-grid');
 
-    // Builds one card. Public sees photo + name + ID only — the card
-    // always starts in the "locked" state until the owner opens the directory.
+    // Builds one card. All member details are public — no login required.
     function renderMemberCard(member, index) {
       const card = document.createElement('div');
-      card.className = 'member-card locked';
+      card.className = 'member-card';
       card.dataset.memberId = member.member_id;
       card.style.animationDelay = `${index * 0.05}s`;
       const photoUrl = safeImgSrc(getDirectDriveLink(member.photo));
       const imgContent = photoUrl ? `<img src="${photoUrl}" alt="${escapeHtml(member.name)}">` : `<i class="fa-solid fa-user"></i>`;
 
+      const show = (val) => val ? escapeHtml(String(val)) : '—';
+
 card.innerHTML = `
         <div class="member-img-box">${imgContent}</div>
         <div class="member-name">${escapeHtml(member.name)}</div>
         <div class="member-id-wrap"><span class="member_id">ID: ${escapeHtml(member.member_id)}</span></div>
-        <span class="lock-tag"><i class="fa-solid fa-lock"></i> Owner Protected</span>
 
         <div class="primary-info">
-          <div class="info-item"><i class="fa-solid fa-phone"></i> <span data-field="phone">••••••••••</span></div>
-          <div class="info-item"><i class="fa-solid fa-envelope"></i> <span data-field="email">••••••••••</span></div>
+          <div class="info-item"><i class="fa-solid fa-phone"></i> <span data-field="phone">${show(member.phone)}</span></div>
+          <div class="info-item"><i class="fa-solid fa-envelope"></i> <span data-field="email">${show(member.email)}</span></div>
         </div>
 
-        <div class="full-details">
+        <div class="full-details open">
           <div class="fd-inner">
-            <div class="detail-row"><span class="detail-label">Mother:</span><span class="detail-value" data-field="Mother">••••••••</span></div>
-            <div class="detail-row"><span class="detail-label">Father:</span><span class="detail-value" data-field="Father">••••••••</span></div>
-            <div class="detail-row"><span class="detail-label">NID/Birth Certificate No:</span><span class="detail-value" data-field="NidBirth_No">••••••••</span></div>
-            <div class="detail-row"><span class="detail-label">Nominee:</span><span class="detail-value" data-field="nominee">••••••••</span></div>
-            <div class="detail-row"><span class="detail-label">Address:</span><span class="detail-value" data-field="address">••••••••</span></div>
+            <div class="detail-row"><span class="detail-label">Mother:</span><span class="detail-value" data-field="Mother">${show(member.Mother)}</span></div>
+            <div class="detail-row"><span class="detail-label">Father:</span><span class="detail-value" data-field="Father">${show(member.Father)}</span></div>
+            <div class="detail-row"><span class="detail-label">NID/Birth Certificate No:</span><span class="detail-value" data-field="NidBirth_No">${show(member.NidBirth_No)}</span></div>
+            <div class="detail-row"><span class="detail-label">Nominee:</span><span class="detail-value" data-field="nominee">${show(member.nominee)}</span></div>
+            <div class="detail-row"><span class="detail-label">Address:</span><span class="detail-value" data-field="address">${show(member.address)}</span></div>
           </div>
         </div>
 
-        <p class="mt-3 text-xs text-slate-400"><i class="fa-solid fa-shield-halved"></i> Profile details are visible to the owner only.</p>
-
-        <button class="view-profile-btn details-toggle" onclick="toggleProfile(this)" style="display:none">
-          <span>View Full Profile</span> <i class="fa-solid fa-chevron-down"></i>
+        <button class="view-profile-btn details-toggle" onclick="toggleProfile(this)">
+          <span>Hide Profile</span> <i class="fa-solid fa-chevron-up"></i>
         </button>
       `;
       memberGrid.appendChild(card);
@@ -390,42 +369,6 @@ card.innerHTML = `
     function renderMembers(list) {
       memberGrid.innerHTML = "";
       list.forEach((member, index) => renderMemberCard(member, index));
-      // Re-apply the owner view if the public directory refreshes mid-session.
-      Object.keys(ownerOpenedMemberData).forEach(function (id) {
-        if (ownerOpenedMemberData[id]) openMemberCard(id, ownerOpenedMemberData[id]);
-      });
-    }
-
-    // Fills a card's profile fields from an unlocked member record.
-    function applyMemberDetails(card, member) {
-      if (!card || !member) return;
-      const fields = ['phone', 'email', 'Mother', 'Father', 'NidBirth_No', 'nominee', 'address'];
-      fields.forEach(function (key) {
-        const el = card.querySelector(`[data-field="${key}"]`);
-        if (!el) return;
-        const val = member[key];
-        el.textContent = (val === null || val === undefined || val === '') ? '—' : String(val);
-      });
-    }
-
-    // Open a member card using profile data returned to the owner by the backend.
-    function openMemberCard(memberId, details) {
-      const card = Array.from(memberGrid.querySelectorAll('.member-card'))
-        .find(item => item.dataset.memberId === String(memberId));
-      if (!card) return;
-      applyMemberDetails(card, details);
-      card.classList.remove('locked');
-      card.classList.add('member-unlocked', 'active');
-      const tag = card.querySelector('.lock-tag');
-      if (tag) tag.innerHTML = '<i class="fa-solid fa-lock-open"></i> Owner View';
-      const toggleBtn = card.querySelector('.details-toggle');
-      if (toggleBtn) {
-        toggleBtn.style.display = 'flex';
-        const label = toggleBtn.querySelector('span');
-        if (label) label.textContent = 'Hide Profile';
-      }
-      const detailsEl = card.querySelector('.full-details');
-      if (detailsEl) detailsEl.classList.add('open');
     }
 
     // POSTs to the Apps Script endpoint. Uses text/plain so the request
@@ -471,10 +414,21 @@ card.innerHTML = `
         const data = await res.json();
         if (!data || !data.ok || !Array.isArray(data.members) || !data.members.length) return;
 
-        // Normalise: keep ONLY the three public fields.
+        // Normalise: keep all member fields returned by the backend (no auth gate).
         const list = data.members
           .filter(m => m && m.member_id && m.name)
-          .map(m => ({ member_id: String(m.member_id), name: String(m.name), photo: m.photo || '' }));
+          .map(m => ({
+            member_id: String(m.member_id),
+            name: String(m.name),
+            photo: m.photo || '',
+            phone: m.phone || '',
+            email: m.email || '',
+            Father: m.Father || '',
+            Mother: m.Mother || '',
+            NidBirth_No: m.NidBirth_No || '',
+            nominee: m.nominee || '',
+            address: m.address || ''
+          }));
         if (!list.length) return;
 
         membersData = list;
@@ -487,137 +441,8 @@ card.innerHTML = `
 
     loadLiveDirectory();
 
-// ============================================================
-// OWNER ACCESS — two server-verified credentials, memory-only session.
-// Public visitors see names, photos, and IDs; only the owner sees profile details.
-// ============================================================
-const OWNER_SESSION_TTL_MS = 10 * 60 * 1000;
-let ownerSessionTimer = null;
-let ownerSessionActive = false;
-
-function toggleViewerLogin(show) {
-  const modal = document.getElementById('viewer-login-modal');
-  const details = document.getElementById('all-members-details');
-  if (ownerSessionActive) return;
-  if (show) {
-    if (modal) modal.style.display = 'flex';
-    if (details) details.style.display = 'none';
-    const passInput = document.getElementById('owner-pass');
-    if (passInput) passInput.focus();
-  } else {
-    if (modal) modal.style.display = 'none';
-    clearOwnerInputs();
-  }
-}
-
-function clearOwnerInputs() {
-  ['owner-pass', 'owner-key'].forEach(id => {
-    const input = document.getElementById(id);
-    if (input) input.value = '';
-  });
-  const msg = document.getElementById('viewer-login-msg');
-  if (msg) { msg.textContent = ''; msg.className = 'viewer-msg mt-3 text-sm'; }
-}
-
-async function handleOwnerLogin() {
-  const passInput = document.getElementById('owner-pass');
-  const keyInput = document.getElementById('owner-key');
-  const pass = passInput ? passInput.value : '';
-  const key = keyInput ? keyInput.value : '';
-  const msg = document.getElementById('viewer-login-msg');
-  if (msg) { msg.textContent = ''; msg.className = 'viewer-msg mt-3 text-sm'; }
-  if (!pass || !key) {
-    if (msg) { msg.textContent = 'Enter both owner credentials.'; msg.className = 'viewer-msg mt-3 text-sm text-red-400'; }
-    return;
-  }
-
-  const btn = document.querySelector('.viewer-login-btn');
-  if (btn) { btn.disabled = true; btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Checking'; }
-  try {
-    const data = await postAction({
-      action: 'ownerViewAllMembers',
-      owner_pass: pass,
-      owner_key: key
-    });
-    clearOwnerInputs();
-    if (data && data.ok && Array.isArray(data.allMembers)) {
-      ownerSessionActive = true;
-      data.allMembers.forEach(member => {
-        const id = String(member.member_id || '').trim();
-        if (!id) return;
-        ownerOpenedMemberData[id] = member;
-        openMemberCard(id, member);
-      });
-      renderAllMembersDetails(data.allMembers);
-      const modal = document.getElementById('viewer-login-modal');
-      const details = document.getElementById('all-members-details');
-      const accessBtn = document.getElementById('viewer-access-btn');
-      if (modal) modal.style.display = 'none';
-      if (details) details.style.display = 'block';
-      if (accessBtn) {
-        accessBtn.textContent = '🔒 Owner Logout';
-        accessBtn.onclick = viewerLogout;
-      }
-      ownerSessionTimer = window.setTimeout(viewerLogout, OWNER_SESSION_TTL_MS);
-    } else if (msg) {
-      msg.textContent = (data && data.error) || 'Access denied.';
-      msg.className = 'viewer-msg mt-3 text-sm text-red-400';
-    }
-  } catch (err) {
-    clearOwnerInputs();
-    if (msg) { msg.textContent = 'Could not reach the server.'; msg.className = 'viewer-msg mt-3 text-sm text-red-400'; }
-  } finally {
-    if (btn) { btn.disabled = false; btn.innerHTML = '<i class="fa-solid fa-sign-in"></i> Unlock All Cards'; }
-  }
-}
-
-function renderAllMembersDetails(allMembers) {
-  const tbody = document.getElementById('all-members-table-body');
-  if (!tbody) return;
-  tbody.innerHTML = '';
-  (allMembers || []).forEach(member => {
-    const row = document.createElement('tr');
-    row.className = 'all-members-row';
-    row.innerHTML =
-      '<td>' + escapeHtml(String(member.member_id || '')) + '</td>' +
-      '<td>' + escapeHtml(String(member.name || '')) + '</td>' +
-      '<td>' + escapeHtml(String(member.phone || '')) + '</td>' +
-      '<td>' + escapeHtml(String(member.email || '')) + '</td>' +
-      '<td>' + escapeHtml(String(member.Father || '')) + '</td>' +
-      '<td>' + escapeHtml(String(member.Mother || '')) + '</td>' +
-      '<td>' + escapeHtml(String(member.NidBirth_No || '')) + '</td>' +
-      '<td>' + escapeHtml(String(member.nominee || '')) + '</td>' +
-      '<td>' + escapeHtml(String(member.address || '')) + '</td>' +
-      '<td class="all-members-owner">Open</td>';
-    tbody.appendChild(row);
-  });
-}
-
-function viewerLogout() {
-  if (ownerSessionTimer) {
-    window.clearTimeout(ownerSessionTimer);
-    ownerSessionTimer = null;
-  }
-  ownerSessionActive = false;
-  Object.keys(ownerOpenedMemberData).forEach(id => { delete ownerOpenedMemberData[id]; });
-  const modal = document.getElementById('viewer-login-modal');
-  const details = document.getElementById('all-members-details');
-  const accessBtn = document.getElementById('viewer-access-btn');
-  if (modal) modal.style.display = 'none';
-  if (details) details.style.display = 'none';
-  if (accessBtn) {
-    accessBtn.innerHTML = '<i class="fa-solid fa-user-shield"></i> Owner Access';
-    accessBtn.onclick = function () { toggleViewerLogin(true); };
-  }
-  const tbody = document.getElementById('all-members-table-body');
-  if (tbody) tbody.innerHTML = '';
-  clearOwnerInputs();
-  // Rebuild locked cards so member details are removed from the page and memory.
-  renderMembers(membersData);
-}
 function toggleProfile(button) {
       const card = button.closest('.member-card');
-      if (card.classList.contains('locked')) return;   // safety — button is hidden until unlocked
       const details = card.querySelector('.full-details');
       const span = button.querySelector('span');
       const isOpening = !details.classList.contains('open');
@@ -649,33 +474,58 @@ function toggleProfile(button) {
       // Only proceed if the accounts page element exists
       if (!document.getElementById('page-accounts')) return;
 
-      const API_URL = "https://script.google.com/macros/s/AKfycby0Lg7YD5o-_bpxzZeF-YuSVXYvcDqiB3zc7AVulx_XTWFD0jndXgsAmW_rcJijUu-LCQ/exec";
-      const MONTHLY_CONTRIBUTION_BDT = 1500; // Current policy: one unpaid month equals ৳1,500.
+      const SPREADSHEET_ID = "1uQT3TkLwCRLCihe7pmdxWu-dwf0L9LfMDSOnhM5Yt-c";
+      const MONTHLY_CONTRIBUTION_BDT = 1500;
+      const CACHE_KEY = "unionAccountsCache_v3";
+      const CACHE_MAX_AGE = 10 * 60 * 1000; // 10 minutes cache
 
+      // Chart.js instances
       let currentStatusChartInstance = null;
-      let advanceChartInstance = null;
       let investmentChartInstance = null;
       let profitChartInstance = null;
-      let depositChartInstance = null;
+      let investmentPortfolioChartInstance = null;
       let unpaidBalanceChartInstance = null;
+      let advanceChartInstance = null;
       let paidTickerTimer = null;
+      let paidToastTimer = null;
+      let paidToastHideTimer = null;
 
-      // Chart defaults for the green theme
-      Chart.defaults.color = '#B7FF72';
-      Chart.defaults.borderColor = 'rgba(183,255,114,0.14)';
-
+      // Global state
       let cachedData = null;
-
-      // ---- Performance: client-side cache + change detection ----
       let fetchInFlight = false;
       let lastSuccessAt = 0;
       let hasInitialData = false;
-      let lastRenderedFingerprint = '';
-      const CACHE_KEY = 'unionAccountsCache_v1';
-      const CACHE_MAX_AGE = 10 * 60 * 1000; // accept a cache up to 10 minutes old
+      let lastRenderedFingerprint = "";
 
-      // localStorage cache: instantly paint the dashboard on reload, then refresh
-      // from Google Apps Script in the background so its latency is invisible.
+      // Active filters
+      let novActiveFilter = "all";
+      let ventureActiveTab = "running";
+      let ledgerActiveCategory = "all";
+      let memberSearchQuery = "";
+      let memberStatusFilter = "all";
+
+      // Chart defaults
+      if (typeof Chart !== 'undefined') {
+        Chart.defaults.color = '#cbd5e1';
+        Chart.defaults.borderColor = 'rgba(255,255,255,0.08)';
+        Chart.defaults.font.family = 'Inter, system-ui, sans-serif';
+      }
+
+      // --- Helper: Format Currency in BDT ---
+      function formatCurrency(n) {
+        if (n === null || n === undefined || isNaN(n)) return '৳0';
+        return '৳' + Math.round(Number(n)).toLocaleString('en-US');
+      }
+
+      function parseAmount(v) {
+        if (v === null || v === undefined || v === '') return 0;
+        if (typeof v === 'number') return isNaN(v) ? 0 : v;
+        const cleaned = String(v).replace(/[৳,,\s\(\)]/g, '');
+        const n = parseFloat(cleaned);
+        return isNaN(n) ? 0 : n;
+      }
+
+      // --- Local Storage Cache ---
       function readCache() {
         try {
           const raw = localStorage.getItem(CACHE_KEY);
@@ -684,208 +534,48 @@ function toggleProfile(button) {
           if (!entry || !entry.data || !entry.savedAt) return null;
           if (Date.now() - entry.savedAt > CACHE_MAX_AGE) return null;
           return entry;
-        } catch (err) { return null; } // private mode / storage blocked — fetch live instead
+        } catch (err) { return null; }
       }
+
       function writeCache(data) {
         try {
           localStorage.setItem(CACHE_KEY, JSON.stringify({ savedAt: Date.now(), data }));
-        } catch (err) { /* quota exceeded / storage blocked — ignore */ }
+        } catch (e) { /* ignore storage errors */ }
       }
+
       function dataFingerprint(data) {
-        try { return JSON.stringify(data); } catch (err) { return ''; }
+        try { return JSON.stringify(data); } catch (e) { return ''; }
       }
 
-      // Fades out the chart loading shimmer once charts are drawn (or known empty).
-      function markAllChartsLoaded() {
-        document.querySelectorAll('.chart-box').forEach(b => b.classList.add('is-loaded'));
-      }
-
-      // Shows a friendly empty note inside a chart box when a dataset has no rows.
-      // Call with message=null to clear it before drawing a real chart.
-      function setChartEmpty(canvasId, message) {
-        const canvas = document.getElementById(canvasId);
-        if (!canvas) return;
-        const box = canvas.closest('.chart-box');
-        if (!box) return;
-        let note = box.querySelector('.chart-empty');
-        if (!message) { if (note) note.remove(); return; }
-        if (!note) {
-          note = document.createElement('div');
-          note.className = 'chart-empty';
-          box.appendChild(note);
-        }
-        note.textContent = message;
-      }
-
-      // Freshness pill under the dashboard header: Live vs Cached vs stale.
       function updateFreshness(mode, ts) {
         const el = document.getElementById('acc-fresh-text');
         const dot = document.getElementById('acc-fresh-dot');
         if (!el) return;
-        const time = new Date(ts || Date.now())
-          .toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', second: '2-digit' });
+        const time = new Date(ts || Date.now()).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', second: '2-digit' });
         if (mode === 'live') {
-          el.textContent = 'Live · updated ' + time;
+          el.textContent = 'Live · synced ' + time;
           if (dot) dot.className = 'fresh-dot live';
         } else if (mode === 'cached') {
           el.textContent = 'Cached · showing data from ' + time;
           if (dot) dot.className = 'fresh-dot cached';
         } else {
-          el.textContent = 'Could not refresh — showing last known data';
+          el.textContent = cachedData ? 'Offline · showing last saved records' : 'Live sync unavailable';
           if (dot) dot.className = 'fresh-dot stale';
         }
       }
 
-      // instant = snap to final values + skip chart/count animations (re-entry,
-      // silent background updates). Animated = only the first real data load.
-      // ---- Dashboard extras: month/year filter + member search ----
-      // The toolbar filters Payments-driven views (deposits, feed, CSV) and
-      // member search narrows per-member views. Re-render from cachedData so
-      // no extra Apps Script call happens while typing/selecting.
-      const accFilter = { month: '', year: '', q: '' };
-
-      function getPaymentDate(p) {
-        // Tabs may spell it differently; accept Payment Date / Date / Month+Year.
-        const raw = p["Payment Date"] || p["Date"] || p["date"] || '';
-        let d = parseProfitDate(raw);
-        if (!d || isNaN(d.getTime())) {
-          // Fallback to Year + Month if Payment Date is missing/invalid
-          const y = Number(p["Year"] || p["year"]);
-          const monStr = String(p["Month"] || p["month"] || '').trim().toLowerCase();
-          const mon = ['jan','feb','mar','apr','may','jun','jul','aug','sep','oct','nov','dec'].indexOf(monStr.slice(0, 3));
-          if (y && mon >= 0) d = new Date(y, mon, 1);
-        }
-        return d || null;
+      function markAllChartsLoaded() {
+        document.querySelectorAll('.chart-box').forEach(b => b.classList.add('is-loaded'));
       }
 
-      function paymentInFilter(p) {
-        const m = accFilter.month ? Number(accFilter.month) : 0;
-        const y = accFilter.year ? Number(accFilter.year) : 0;
-        if (!m && !y) return true;
-        const d = getPaymentDate(p);
-        if (!d) return false;
-        if (m && (d.getMonth() + 1) !== m) return false;
-        if (y && d.getFullYear() !== y) return false;
-        return true;
-      }
-
-      function memberMatches(name) {
-        const q = accFilter.q.trim().toLowerCase();
-        if (!q) return true;
-        return String(name || '').toLowerCase().includes(q);
-      }
-
-      function refreshAccountViews(instant) {
-        if (!cachedData) return;
-        populateSummary(cachedData.Summary, instant);
-        const memberTotalsByName = {};
-        (cachedData.MemberStatus || []).forEach(r => {
-          const n = String(r["Member Name"] || "").trim();
-          if (!n) return;
-          memberTotalsByName[n] = {
-            paid: parseDepositAmount(r["Total Paid"]),
-            expected: parseDepositAmount(r["Expected payments"])
-          };
-        });
-        renderCurrentStatusChart(cachedData.CurrentStatus, memberTotalsByName, instant);
-        renderAdvanceChart(cachedData.Advances, instant);
-        renderInvestmentChart(cachedData.Investment, instant);
-        renderProfitChart(cachedData.NetProfit || cachedData.Investment, instant);
-        renderDepositChart(cachedData, instant);
-        const visibleMemberStatus = (cachedData.MemberStatus || []).filter(r => memberMatches(r["Member Name"]));
-        renderUnpaidBalanceChart(visibleMemberStatus, instant);
-        populateMemberStatusTable(visibleMemberStatus, instant);
-        if (typeof requestAnimationFrame === 'function') requestAnimationFrame(markAllChartsLoaded);
-        else markAllChartsLoaded();
-      }
-      function renderDashboard(data, instant) {
-        if (!data) return;
-        populateSummary(data.Summary, instant);
-        // MemberName -> { paid, expected } from MemberStatus for the Partial remaining-amount bars
-        const memberTotalsByName = {};
-        (data.MemberStatus || []).forEach(r => {
-          const n = String(r["Member Name"] || "").trim();
-          if (!n) return;
-          memberTotalsByName[n] = {
-            paid: parseDepositAmount(r["Total Paid"]),
-            expected: parseDepositAmount(r["Expected payments"])
-          };
-        });
-        renderCurrentStatusChart(data.CurrentStatus, memberTotalsByName, instant);
-        renderAdvanceChart(data.Advances, instant);
-        renderInvestmentChart(data.Investment, instant);
-        renderProfitChart(data.NetProfit || data.Investment, instant);
-        renderDepositChart(data, instant);
-        const visibleMemberStatus = (data.MemberStatus || []).filter(r => memberMatches(r["Member Name"]));
-        renderUnpaidBalanceChart(visibleMemberStatus, instant);
-        populateMemberStatusTable(visibleMemberStatus, instant);
-        // Charts (re)built above — fade the loading shimmer out.
-        if (typeof requestAnimationFrame === 'function') requestAnimationFrame(markAllChartsLoaded);
-        else markAllChartsLoaded();
-      }
-
-      async function fetchDashboardData() {
-        if (fetchInFlight) return;              // never stack overlapping requests
-        fetchInFlight = true;
-        const banner = document.getElementById('acc-status-banner');
-        const bannerMsg = document.getElementById('acc-status-msg');
-        try {
-          if (banner) banner.style.display = 'none';
-
-          // Cache-buster: Apps Script may cache responses briefly — a unique
-          // query param guarantees your latest sheet edits appear immediately.
-          const response = await fetch(API_URL + '?_=' + Date.now());
-          if (!response.ok) throw new Error('Google Apps Script responded with HTTP ' + response.status);
-
-          const data = await response.json();
-          cachedData = data;
-          writeCache(data);
-          lastSuccessAt = Date.now();
-          updateFreshness('live');
-
-          // Identical payload → charts already show it; skip destroy/rebuild + animations
-          if (hasInitialData && dataFingerprint(data) === lastRenderedFingerprint) return;
-
-          hasInitialData = true;
-          lastRenderedFingerprint = dataFingerprint(data);
-          renderDashboard(data);
-
-          // Valid response but missing the keys the page expects → warn the user
-          if (banner && bannerMsg && !data.Summary && !data.MemberStatus && !data.Advances) {
-            bannerMsg.textContent = 'Apps Script responded, but the expected keys (Summary / CurrentStatus / Advances / Investment / NetProfit / MemberStatus / Payments) were missing. Check the sheet tab names in the script.';
-            banner.style.display = 'block';
-            markAllChartsLoaded();
-          }
-        } catch (error) {
-          console.error("Data Fetching Error:", error);
-          lastSuccessAt = 0;
-          updateFreshness('error');
-          markAllChartsLoaded(); // stop shimmer — charts can't draw without data
-          if (banner && bannerMsg) {
-            bannerMsg.textContent = 'Accounts data could not load — Google Apps Script unreachable or returning an error. Redeploy it as a public web app, then press Retry.';
-            banner.style.display = 'block';
-          }
-        } finally {
-          fetchInFlight = false;
-        }
-      }
-
-      // ===== Animated counting stat cards =====
-      const ACCOUNT_VALUE_IDS = ['totalAmount', 'monthlyDeposit', 'advance', 'profit', 'activeInvestment', 'remainingCash'];
-      const summaryTargets = {};
-
-      // Formats a number as BDT currency (whole taka, thousands separators)
-      function formatCurrency(n) {
-        return '৳' + Math.round(Number(n)).toLocaleString('en-US');
-      }
-
-      // Counts an element from 0 → target with an ease-out effect
+      // --- Animated Counting for Numbers ---
       function animateValue(el, target, duration) {
-        if (duration <= 0) { el.innerText = formatCurrency(target); return; }
+        if (!el) return;
+        if (!duration || duration <= 0) { el.innerText = formatCurrency(target); return; }
         const startTime = performance.now();
         function step(now) {
           const p = Math.min((now - startTime) / duration, 1);
-          const eased = 1 - Math.pow(1 - p, 3); // easeOutCubic (fast start, slow finish)
+          const eased = 1 - Math.pow(1 - p, 3); // easeOutCubic
           el.innerText = formatCurrency(target * eased);
           if (p < 1) requestAnimationFrame(step);
           else el.innerText = formatCurrency(target);
@@ -893,21 +583,115 @@ function toggleProfile(button) {
         requestAnimationFrame(step);
       }
 
-      // Counts up all 6 cards once (5s) — numbers freeze at their final
-      // value until a data refresh or re-entering the Accounts page
-      function runSummaryCountAnimation() {
-        ACCOUNT_VALUE_IDS.forEach(id => {
-          const el = document.getElementById(id);
-          if (!el) return;
-          animateValue(el, summaryTargets[id] || 0, 5000);
+      // --- JSONP Google Sheets GVIZ Loader ---
+      function fetchGvizTab(tabName) {
+        return new Promise((resolve, reject) => {
+          const cbName = 'gviz_cb_' + Math.random().toString(36).slice(2);
+          const script = document.createElement('script');
+          const timeout = setTimeout(() => {
+            cleanup();
+            reject(new Error('Timeout loading ' + tabName));
+          }, 12000);
+
+          function cleanup() {
+            clearTimeout(timeout);
+            delete window[cbName];
+            if (script.parentNode) script.parentNode.removeChild(script);
+          }
+
+          window[cbName] = function(resp) {
+            cleanup();
+            if (resp && resp.table) {
+              const table = resp.table;
+              const cols = (table.cols || []).map(c => (c && (c.label || c.id)) || '');
+              const rows = (table.rows || []).map(r => (r && r.c || []).map(cell => (cell ? (cell.f !== undefined ? cell.f : cell.v) : '')));
+              resolve({ cols, rows });
+            } else {
+              reject(new Error('Empty table in ' + tabName));
+            }
+          };
+
+          script.onerror = function() {
+            cleanup();
+            reject(new Error('Script error loading ' + tabName));
+          };
+
+          script.src = `https://docs.google.com/spreadsheets/d/${SPREADSHEET_ID}/gviz/tq?tqx=responseHandler:${cbName}&sheet=${encodeURIComponent(tabName)}&_=${Date.now()}`;
+          document.head.appendChild(script);
         });
       }
 
-      // Summary Helper — stores numeric targets, then fires the counting animation
-      function populateSummary(summaryData, instant) {
-        if (!summaryData) return;
+      // --- Fetch the six live tabs used by the Accounts dashboard ---
+      async function fetchDashboardData() {
+        if (fetchInFlight) return;
+        fetchInFlight = true;
+        const banner = document.getElementById('acc-status-banner');
+        const refreshButton = document.getElementById('acc-quick-refresh-btn');
+        if (refreshButton) {
+          refreshButton.classList.add('opacity-70', 'pointer-events-none');
+          const icon = refreshButton.querySelector('i');
+          if (icon) icon.classList.add('fa-spin');
+        }
+        try {
+          if (banner) banner.style.display = 'none';
+          const previousData = cachedData;
+          const hadPreviousSnapshot = hasInitialData && !!previousData;
+          const tabNames = ['Summary', 'CurrentStatus', 'Advances', 'MemberStatus', 'Investment', 'NetProfit'];
+          const results = await Promise.all(tabNames.map(name => fetchGvizTab(name).catch(error => {
+            console.warn('Google Sheets tab failed: ' + name, error);
+            return null;
+          })));
+          const raw = {};
+          tabNames.forEach((name, index) => { raw[name] = results[index]; });
+          const missingTabs = tabNames.filter(name => !raw[name]);
+          if (missingTabs.length) throw new Error('Could not read live sheet tabs: ' + missingTabs.join(', '));
+          const normalized = normalizeSheetData(raw);
+          if (!normalized.memberStatus.length || !normalized.currentStatus.length) throw new Error('The sheet returned incomplete member records.');
+          cachedData = normalized;
+          writeCache(normalized);
+          lastSuccessAt = Date.now();
+          updateFreshness('live');
+          const fingerprint = dataFingerprint(normalized);
+          if (!hasInitialData || fingerprint !== lastRenderedFingerprint) {
+            hasInitialData = true;
+            lastRenderedFingerprint = fingerprint;
+            renderDashboard(normalized, false);
+            if (hadPreviousSnapshot) notifyNewlyPaid(previousData, normalized);
+          }
+        } catch (error) {
+          console.error('Dashboard data sync error:', error);
+          updateFreshness('error');
+          if (banner) {
+            banner.style.display = 'flex';
+            const message = document.getElementById('acc-status-msg');
+            if (message) message.textContent = cachedData ? 'Live sync failed. Showing saved records; retry when the connection is restored.' : 'Could not load the live sheet. Check the connection or spreadsheet permissions, then retry.';
+          }
+        } finally {
+          fetchInFlight = false;
+          markAllChartsLoaded();
+          if (refreshButton) {
+            refreshButton.classList.remove('opacity-70', 'pointer-events-none');
+            const icon = refreshButton.querySelector('i');
+            if (icon) icon.classList.remove('fa-spin');
+          }
+        }
+      }
+      // --- Data Normalizer (From Direct Google Sheet GVIZ) ---
+      function normalizeSheetData(raw) {
+        const out = {
+          summary: {},
+          currentStatus: [],
+          advances: [],
+          memberStatus: [],
+          investment: [],
+          netProfit: [],
+          cashLedger: [],
+          payments: []
+        };
 
-        const map = {
+        // 1. Summary
+        const sRows = (raw.Summary && raw.Summary.rows) || [];
+        const kpiMap = {
           'Total Amounts': 'totalAmount',
           'Monthly Deposit': 'monthlyDeposit',
           'Advances': 'advance',
@@ -916,280 +700,163 @@ function toggleProfile(button) {
           'Remaining Cash': 'remainingCash'
         };
 
-        summaryData.forEach(row => {
-          const desc = String(row["Description"]).trim();
-          const targetId = map[desc];
-          if (!targetId) return;
-          const num = parseFloat(String(row["Context"]).replace(/[^\d.\-]/g, ''));
-          if (!isNaN(num)) summaryTargets[targetId] = num;
+        out.summary.targets = {};
+        sRows.forEach(r => {
+          const desc = String(r[0] || '').trim();
+          const val = r[1];
+          if (kpiMap[desc]) {
+            out.summary.targets[kpiMap[desc]] = parseAmount(val);
+          }
         });
 
-        if (instant) {
-          // Re-entry / silent refresh → snap to final values (no 5s count-up)
-          ACCOUNT_VALUE_IDS.forEach(id => {
-            const el = document.getElementById(id);
-            if (el) el.innerText = formatCurrency(summaryTargets[id] || 0);
-          });
-        } else {
-          runSummaryCountAnimation();
-        }
-      }
+        // Summary metadata is completed from the live member and investment tabs below.
+        out.summary.fundEquity = out.summary.targets.totalAmount || 0;
+        out.summary.liquidCash = out.summary.targets.remainingCash || 0;
+        out.summary.activeCapital = out.summary.targets.activeInvestment || 0;
+        out.summary.contributedCapital = 0;
+        out.summary.realizedProfit = out.summary.targets.profit || 0;
+        out.summary.portfolioRoi = '—';
+        out.summary.projectedReturn = 0;
+        out.summary.clearedCount = 0;
+        out.summary.dueCount = 0;
+        out.summary.totalMembers = 0;
+        out.summary.avgEquity = 0;
 
-// Current Status Horizontal Bar Chart (Paid / Partial) — Members on Y-axis, Status bars
-      function renderCurrentStatusChart(statusData, memberTotalsByName, instant) {
-        if (!statusData || !statusData.length) { setChartEmpty('currentStatusChart', 'No member status rows yet — check the CurrentStatus tab.'); return; }
-        if (typeof Chart === 'undefined') return; // CDN blocked/offline — skip, don't break the page
-        setChartEmpty('currentStatusChart', null);
+        // 2. CurrentStatus
+        const csRows = (raw.CurrentStatus && raw.CurrentStatus.rows) || [];
+        out.currentStatus = csRows.map(r => ({
+          month: String(r[0] || '').trim(),
+          name: String(r[1] || '').trim(),
+          status: String(r[2] || '').trim(),
+          amount: parseAmount(r[3]),
+          date: String(r[4] || '').trim(),
+          year: String(r[5] || '').trim(),
+          id: String(r[6] || '').trim()
+        })).filter(m => m.name);
 
-        const memberTotals = memberTotalsByName || {};
-        const labels = statusData.map(m => m["Member Name"]);
-        // Real sheet amounts — no hardcoded 1500 fallback (0 means "no amount recorded").
-        const paidData = statusData.map(m => m["Status"] === "Paid" ? parseDepositAmount(m["Amount"]) : 0);
-        // Plot the actual remaining amount so Partial shares the same ৳ scale as Paid.
-        const partialData = statusData.map(m => {
-          if (String(m["Status"]).trim() !== "Partial") return 0;
-          const t = memberTotals[String(m["Member Name"] || "").trim()];
-          if (t && (t.expected > 0 || t.paid > 0)) return Math.max(t.expected - t.paid, 0);
-          return 0; // no MemberStatus row matched — show nothing (no fake data)
+        // 3. Advances
+        const advRows = (raw.Advances && raw.Advances.rows) || [];
+        out.advances = advRows.filter(r => r[0] && r[0] !== 'Total').map(r => ({
+          id: String(r[0] || '').trim(),
+          name: String(r[1] || '').trim(),
+          adv1st: parseAmount(r[2]),
+          adv2nd: parseAmount(r[3]),
+          total: parseAmount(r[4]),
+          quotaRemaining: Number(r[5]) || 0,
+          status: String(r[6] || '').trim()
+        })).filter(m => m.name);
+
+        // 4. MemberStatus
+        const msRows = (raw.MemberStatus && raw.MemberStatus.rows) || [];
+        out.memberStatus = msRows.filter(r => r[0] && r[0] !== 'Total' && r[0] !== 'Member ID').map(r => ({
+          id: String(r[0] || '').trim(),
+          name: String(r[1] || '').trim(),
+          expectedInstallments: Number(r[2]) || 0,
+          paidInstallments: Number(r[3]) || 0,
+          dueInstallments: Number(r[4]) || 0,
+          monthlyDeposits: parseAmount(r[5]),
+          advances: parseAmount(r[6]),
+          contributedCapital: parseAmount(r[7]),
+          profitShare: parseAmount(r[8]),
+          totalEquity: parseAmount(r[9]),
+          totalDue: parseAmount(r[10])
+        })).filter(m => m.name);
+
+        // 5. Investment (10 ventures)
+        const invRows = (raw.Investment && raw.Investment.rows) || [];
+        out.investment = invRows.filter(r => r[3] && !String(r[3]).includes('Ventures')).map(r => ({
+          startDate: String(r[0] || '').trim(),
+          endDate: String(r[1] || '').trim(),
+          days: Number(r[2]) || 0,
+          desc: String(r[3] || '').trim(),
+          principal: parseAmount(r[4]),
+          dailyProfit: parseAmount(r[5]),
+          realizedProfit: parseAmount(r[6]),
+          status: String(r[7] || '').trim(),
+          projectedProfit: parseAmount(r[8]),
+          totalProfit: parseAmount(r[9]),
+          roi: String(r[10] || '').trim()
+        })).filter(v => v.desc);
+
+        // 6. CashLedger
+        const clRows = (raw.CashLedger && raw.CashLedger.rows) || [];
+        out.cashLedger = [];
+        clRows.forEach((r, idx) => {
+          if (r[0] && r[1] && !String(r[1]).includes('Reconciled Transactions') && !String(r[0]).includes('Ledger') && !String(r[1]).includes('Transaction Reference')) {
+            out.cashLedger.push({
+              date: String(r[0] || '').trim(),
+              desc: String(r[1] || '').trim(),
+              category: String(r[2] || 'General').trim(),
+              inflow: r[3] && r[3] !== '-' ? parseAmount(r[3]) : 0,
+              outflow: r[4] && r[4] !== '-' ? parseAmount(r[4]) : 0,
+              net: r[5] || '',
+              balance: parseAmount(r[6])
+            });
+          }
         });
-
-        // Fit ALL member names on the chart — size the box to the row count.
-        // The fixed .chart-box heights (300–400px + max-height caps) only fit
-        // ~5–6 Y-axis labels, so on small phones most members were cut off.
-        // Each member now gets its own row of px, adapted to screen width.
-        const box = document.getElementById('currentStatusChart').closest('.chart-box');
-        if (box) {
-          const vw = window.innerWidth || document.documentElement.clientWidth;
-          let rowH = 40;                 // px per member row (desktop / tablet)
-          if (vw <= 380) rowH = 30;      // Galaxy Fold / tiny phones
-          else if (vw <= 480) rowH = 32; // iPhone SE / small Androids
-          else if (vw <= 640) rowH = 36; // regular phones
-          else if (vw <= 768) rowH = 38; // phablets / small tablets
-          box.style.height = Math.min(560, Math.max(220, labels.length * rowH + 95)) + 'px';
-          box.style.maxHeight = 'none';    // override stylesheet caps (340px / 300px / 260px)
-          box.style.aspectRatio = 'auto';  // fixed height wins over aspect-ratio
+        if (!out.cashLedger.length) {
+          out.cashLedger = [];
         }
 
-        const ctx = document.getElementById('currentStatusChart').getContext('2d');
-
-        if (currentStatusChartInstance) currentStatusChartInstance.destroy();
-
-        currentStatusChartInstance = new Chart(ctx, {
-          type: 'bar',
-          data: {
-            labels: labels,
-            datasets: [
-              {
-                label: 'Paid',
-                data: paidData,
-                backgroundColor: (c) => {
-                  const area = c.chart.chartArea;
-                  if (!area) return '#18251D';
-                  const g = c.chart.ctx.createLinearGradient(0, area.bottom, 0, area.top);
-                  g.addColorStop(0, '#18251D');
-                  g.addColorStop(1, 'rgba(24,37,29,0.85)');
-                  return g;
-                },
-                hoverBackgroundColor: '#2E4A35',
-                borderColor: '#FFFCF4',
-                borderWidth: 3,
-                borderRadius: 12,
-                barPercentage: 0.85,
-                categoryPercentage: 0.95,
-                maxBarThickness: 44
-              },
-              {
-                label: 'Partial',
-                data: partialData,
-                backgroundColor: (c) => {
-                  const area = c.chart.chartArea;
-                  if (!area) return '#FFC107';
-                  const g = c.chart.ctx.createLinearGradient(0, area.bottom, 0, area.top);
-                  g.addColorStop(0, '#FFC107');
-                  g.addColorStop(1, 'rgba(255,193,7,0.45)');
-                  return g;
-                },
-                hoverBackgroundColor: '#FFD54F',
-                borderColor: '#FFF3C4',
-                borderWidth: 3,
-                borderRadius: 12,
-                barPercentage: 0.85,
-                categoryPercentage: 0.95,
-                maxBarThickness: 44
-              }
-            ]
-          },
-          options: {
-            indexAxis: 'y',
-            responsive: true,
-            maintainAspectRatio: false,
-            animation: {
-              duration: instant ? 0 : 1100,
-              easing: 'easeOutQuart',
-              delay(context) {
-                // Bars pop in one-by-one (staggered, professional feel)
-                if (instant) return 0;
-                return context.type === 'data' ? context.dataIndex * 90 : 0;
-              }
-            },
-            plugins: {
-              legend: { position: 'bottom', labels: { boxWidth: 12, padding: 12 } },
-              tooltip: {
-                callbacks: {
-                  label: (tc) => {
-                    // Horizontal bars: value lives on parsed.x
-                    const v = (tc.parsed && typeof tc.parsed.x === 'number')
-                      ? tc.parsed.x
-                      : Number(tc.raw);
-                    return ' ' + tc.dataset.label + ': ৳' +
-                      (isNaN(v) ? '0' : Math.round(v).toLocaleString('en-US'));
-                  }
-                }
-              }
-            },
-            scales: {
-              x: { beginAtZero: true, ticks: { color: themeTick(), callback: (v) => '৳' + Math.round(Number(v)).toLocaleString('en-US') } },
-              y: {
-                grid: { display: false },
-                ticks: {
-                  autoSkip: false, // show EVERY member name on small screens
-                  maxRotation: 0,
-                  color: '#B7FF72',
-                  font: { size: (window.innerWidth || document.documentElement.clientWidth) <= 480 ? 11 : 12, weight: '600' }
-                }
-              }
+        // 7. NetProfit
+        const npRows = (raw.NetProfit && raw.NetProfit.rows) || [];
+        out.netProfit = [];
+        npRows.forEach((r, idx) => {
+          if (idx >= 3) {
+            if (r[0] && r[2]) {
+              out.netProfit.push({
+                date: r[0],
+                desc: r[1],
+                profit: parseAmount(r[2]),
+                isExpense: false
+              });
+            }
+            if (r[4] && r[5]) {
+              out.netProfit.push({
+                date: r[6] || '',
+                desc: r[4],
+                profit: -parseAmount(r[5]),
+                isExpense: true
+              });
             }
           }
         });
 
-        // Live "who just paid" ticker — pops up a paid member's name every second
-        startPaidTicker(statusData);
+        const sumField = (items, field) => (items || []).reduce((sum, item) => sum + (Number(item[field]) || 0), 0);
+        const rates = out.memberStatus.map(member => member.paidInstallments > 0 ? member.monthlyDeposits / member.paidInstallments : 0)
+          .concat(out.memberStatus.map(member => member.dueInstallments > 0 ? member.totalDue / member.dueInstallments : 0))
+          .filter(value => value > 0).sort((a, b) => a - b);
+        out.summary.monthlyContribution = rates.length ? rates[Math.floor(rates.length / 2)] : MONTHLY_CONTRIBUTION_BDT;
+        out.summary.contributedCapital = sumField(out.memberStatus, 'contributedCapital');
+        out.summary.clearedCount = out.memberStatus.filter(member => member.totalDue <= 0).length;
+        out.summary.dueCount = out.memberStatus.filter(member => member.totalDue > 0).length;
+        out.summary.totalMembers = out.memberStatus.length;
+        out.summary.avgEquity = out.memberStatus.length ? sumField(out.memberStatus, 'totalEquity') / out.memberStatus.length : 0;
+        const runningInvestments = out.investment.filter(item => String(item.status).toLowerCase() === 'running');
+        out.summary.projectedReturn = sumField(runningInvestments, 'projectedProfit');
+        const runningCapital = sumField(runningInvestments, 'principal');
+        out.summary.portfolioRoi = runningCapital ? ((out.summary.projectedReturn / runningCapital) * 100).toFixed(1) + '%' : '—';
 
-        // Bars animate once on load — no replay loop
+        return out;
       }
 
-      // Paid-members ticker — every second a "who paid" name pops up
-      function startPaidTicker(statusData) {
-        const el = document.getElementById('paidTickerText');
-        if (!el) return;
-        if (paidTickerTimer) clearInterval(paidTickerTimer);
 
-        const paidNames = (statusData || [])
-          .filter(m => String(m["Status"]).trim() === "Paid")
-          .map(m => String(m["Member Name"]).trim())
-          .filter(Boolean);
+      // --- Main Render Function ---
 
-        if (paidNames.length === 0) {
-          el.innerText = 'No payments recorded this month yet';
-          return;
-        }
+      // ============================================================
+      // 1. SUMMARY & AUDIT PILLARS POPULATION
+      // ============================================================
 
-        let idx = 0;
-        const showNext = () => {
-          const name = paidNames[idx % paidNames.length];
-          idx++;
-          el.innerText = '✓ ' + name + '  just paid';
-          el.classList.remove('paid-pop');
-          void el.offsetWidth; // restart the CSS pop animation
-          el.classList.add('paid-pop');
-        };
+      // ============================================================
+      // 2. NOVEMBER 2026 COLLECTION HUB
+      // ============================================================
 
-        showNext();
-        paidTickerTimer = setInterval(showNext, 1000);
-      }
-
-      // Advances Chart — Members on X-axis, 1st & 2nd advance amounts (paid/remaining)
-      function renderAdvanceChart(advData, instant) {
-        if (!advData || !advData.length) { setChartEmpty('advanceChart', 'No advance rows yet — check the Advances tab.'); return; }
-        if (typeof Chart === 'undefined') return; // CDN blocked/offline — skip, don't break the page
-        setChartEmpty('advanceChart', null);
-
-        const labels = advData.map(m => m["Name"]);
-        const firstAdv = advData.map(m => m["Advance 1st"] ? Number(m["Advance 1st"]) : 0);
-        const secondAdv = advData.map(m => m["Advance 2nd"] ? Number(m["Advance 2nd"]) : 0);
-
-        const ctx = document.getElementById('advanceChart').getContext('2d');
-
-        if (advanceChartInstance) advanceChartInstance.destroy();
-
-        advanceChartInstance = new Chart(ctx, {
-          type: 'bar',
-          data: {
-            labels: labels,
-            datasets: [
-              {
-                label: '1st Advance',
-                data: firstAdv,
-                backgroundColor: (c) => {
-                  const area = c.chart.chartArea;
-                  if (!area) return '#18B78D';
-                  const g = c.chart.ctx.createLinearGradient(0, area.bottom, 0, area.top);
-                  g.addColorStop(0, 'rgba(24,183,141,0.35)');
-                  g.addColorStop(1, '#18B78D');
-                  return g;
-                },
-                hoverBackgroundColor: '#B7FF72',
-                borderColor: 'rgba(183,255,114,0.6)',
-                borderWidth: 2,
-                borderRadius: 10,
-                barPercentage: 0.65,
-                categoryPercentage: 0.85,
-                maxBarThickness: 34
-              },
-              {
-                label: '2nd Advance',
-                data: secondAdv,
-                backgroundColor: (c) => {
-                  const area = c.chart.chartArea;
-                  if (!area) return '#FFC107';
-                  const g = c.chart.ctx.createLinearGradient(0, area.bottom, 0, area.top);
-                  g.addColorStop(0, 'rgba(255,193,7,0.35)');
-                  g.addColorStop(1, '#FFC107');
-                  return g;
-                },
-                hoverBackgroundColor: '#FFD54F',
-                borderColor: 'rgba(255,243,194,0.7)',
-                borderWidth: 2,
-                borderRadius: 10,
-                barPercentage: 0.65,
-                categoryPercentage: 0.85,
-                maxBarThickness: 34
-              }
-            ]
-          },
-          options: {
-            responsive: true,
-            maintainAspectRatio: false,
-            animation: {
-              duration: instant ? 0 : 1200,
-              easing: 'easeOutQuart',
-              delay(context) {
-                // Bars rise up one-by-one (staggered)
-                if (instant) return 0;
-                return context.type === 'data' ? context.dataIndex * 100 : 0;
-              }
-            },
-            plugins: {
-              legend: { position: 'bottom', labels: { boxWidth: 12, padding: 12 } }
-            },
-            scales: {
-              y: { beginAtZero: true },
-              x: { grid: { display: false } }
-            }
-          }
-        });
-
-        // Bars animate once on load — no replay loop
-      }
-
-      // ===== Investment doughnut center-text plugin =====
-      // Draws "TOTAL RUNNING / ৳X" directly on the canvas at the exact
-      // geometric center of the doughnut hole. Canvas-native = always
-      // centered on iOS / Android / iPad / Mac / Windows, at any width,
-      // zoom level, or devicePixelRatio — no overlay div to drift.
+      // ============================================================
+      // 3. CHART 1: INVESTMENT ALLOCATION DOUGHNUT
+      // ============================================================
       let invCenterTotal = 0;
-      const invCenterTextPlugin = {
-        id: 'invCenterText',
+      const invCenterPlugin = {
+        id: 'invCenterTextPlugin',
         afterDraw(chart) {
           const meta = chart.getDatasetMeta(0);
           const arc = meta && meta.data && meta.data[0];
@@ -1200,638 +867,952 @@ function toggleProfile(button) {
           ctx.save();
           ctx.textAlign = 'center';
           ctx.textBaseline = 'middle';
-          const labelSize = Math.max(8, Math.min(11, hole * 0.10));
+          const labelSize = Math.max(9, Math.min(11, hole * 0.10));
           ctx.fillStyle = '#94a3b8';
-          ctx.font = '700 ' + labelSize + 'px Inter, system-ui, sans-serif';
+          ctx.font = '700 ' + labelSize + 'px Inter, sans-serif';
           ctx.fillText('TOTAL RUNNING', arc.x, arc.y - hole * 0.12);
-          const valSize = Math.max(11, Math.min(22, hole * 0.17));
+          const valSize = Math.max(12, Math.min(22, hole * 0.17));
           ctx.fillStyle = '#B7FF72';
           ctx.shadowColor = 'rgba(183,255,114,0.55)';
-          ctx.shadowBlur = 14;
-          ctx.font = '800 ' + valSize + 'px Inter, system-ui, sans-serif';
+          ctx.shadowBlur = 12;
+          ctx.font = '800 ' + valSize + 'px Inter, sans-serif';
           ctx.fillText(formatCurrency(invCenterTotal), arc.x, arc.y + hole * 0.13);
           ctx.restore();
         }
       };
 
-      // Counts the center "Total Running" amount up (reuses the card counter)
-      function animateCenterValue(target) {
-        const el = document.getElementById('invCenterValue');
-        if (!el) return;
-        animateValue(el, target, 10000);
-      }
 
-      // Positions the inner text exactly on the doughnut's hole (centers on any screen)
-      // NOTE: center total is canvas-drawn by invCenterTextPlugin; this only
-      // hides the legacy HTML overlay once the chart exists, and keeps the
-      // overlay as a static fallback if the chart ever fails to render.
-      function alignInvCenter() {
-        const centerEl = document.querySelector('.inv-center');
-        if (!centerEl) return;
-        centerEl.style.display = investmentChartInstance ? 'none' : '';
-      }
+      // ============================================================
+      // 7. INVESTMENT VENTURES PORTFOLIO DECK
+      // ============================================================
+      function renderVenturesDeck(ventures) {
+        const container = document.getElementById('venturesContainer');
+        if (!container) return;
 
-      // Investment Pie Chart — only Running investments
-      function renderInvestmentChart(invData, instant) {
-        if (!invData || !invData.length) { setChartEmpty('investmentPieChart', 'No investment rows yet — check the Investment tab.'); return; }
-        if (typeof Chart === 'undefined') return; // CDN blocked/offline — skip, don't break the page
-        setChartEmpty('investmentPieChart', null);
-
-        const runningInvestments = invData.filter(i => i["Description"] && i["Status"] === "Running" && i["Amount"] > 0);
-        const labels = runningInvestments.map(i => i["Description"]);
-        const amounts = runningInvestments.map(i => i["Amount"]);
-        const total = amounts.reduce((sum, v) => sum + Number(v || 0), 0);
-
-        const PALETTE = ['#18B78D', '#B7FF72', '#FFC107', '#FF6115', '#FFFCF4'];
-
-        const ctx = document.getElementById('investmentPieChart').getContext('2d');
-
-        if (investmentChartInstance) investmentChartInstance.destroy();
-
-        investmentChartInstance = new Chart(ctx, {
-          type: 'doughnut',
-          data: {
-            labels: labels,
-            datasets: [{
-              data: amounts,
-              backgroundColor: (ctx) => {
-                // Bkash gets its official brand red; other sectors keep the palette
-                const label = String(labels[ctx.dataIndex] || '').toLowerCase();
-                return label === 'bkash' ? '#d6093a' : PALETTE[ctx.dataIndex % PALETTE.length];
-              },
-              borderColor: themeInk(),
-              borderWidth: 3,
-              hoverOffset: 12
-            }]
-          },
-          options: {
-            responsive: true,
-            maintainAspectRatio: false,
-            animation: {
-              animateRotate: true,
-              animateScale: true,
-              duration: instant ? 0 : 1600,
-              easing: 'easeOutQuart'
-            },
-            plugins: {
-              legend: { position: 'bottom', labels: { boxWidth: 12, padding: 12 } }
-            },
-            layout: { padding: { top: 6 } }
-          },
-          plugins: [invCenterTextPlugin]
+        document.querySelectorAll('.venture-tab-btn').forEach(btn => {
+          btn.onclick = () => {
+            document.querySelectorAll('.venture-tab-btn').forEach(b => {
+              b.classList.remove('active', 'bg-emerald-500/20', 'text-emerald-300', 'border-emerald-500/30');
+              b.classList.add('bg-slate-800', 'text-slate-400', 'border-slate-700');
+            });
+            btn.classList.add('active', 'bg-emerald-500/20', 'text-emerald-300', 'border-emerald-500/30');
+            btn.classList.remove('bg-slate-800', 'text-slate-400', 'border-slate-700');
+            ventureActiveTab = btn.dataset.tab;
+            drawVentures();
+          };
         });
 
-        // Center total: freeze the shared value, animate the visible label once,
-        // then redraw so the canvas text lands exactly on the final number.
-        invCenterTotal = total;
+        function drawVentures() {
+          container.innerHTML = '';
+          const isRunningTab = ventureActiveTab === 'running';
+          const list = (ventures || []).filter(v => {
+            const isRun = v.status.toLowerCase() === 'running';
+            return isRunningTab ? isRun : !isRun;
+          });
 
-        // Align the center text exactly on the doughnut hole (after layout settles)
-        setTimeout(alignInvCenter, 100);
-      }
-
-      // Parses a profit-tab date (ISO, partial, or text month) into a Date
-      function parseProfitDate(d) {
-        const s = String(d || '').trim();
-        if (!s) return null;
-        // "2026-02-15", "2026-2", "2026-02-15T07:00:00.000Z"
-        const iso = s.match(/^(\d{4})[-/](\d{1,2})(?:[-/](\d{1,2}))?/);
-        if (iso) return new Date(Number(iso[1]), Number(iso[2]) - 1, iso[3] ? Number(iso[3]) : 1);
-        // "Feb 2026", "February 2026", "Feb-2026"
-        const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-        const mon = s.match(/^([A-Za-z]{3,9})[-\s]+(\d{4})$/i);
-        if (mon) {
-          const idx = months.findIndex(l => l.toLowerCase() === mon[1].toLowerCase().slice(0, 3));
-          if (idx >= 0) return new Date(Number(mon[2]), idx, 1);
-        }
-        const t = Date.parse(s);
-        return isNaN(t) ? null : new Date(t);
-      }
-
-      // Formats a year-month key like "2026-9" into a short "Mon YY" label
-      function formatProfitDate(d) {
-        if (!d) return '';
-        const s = String(d).trim();
-        const m = s.match(/^(\d{4})-(\d{1,2})/);
-        if (m) {
-          const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-          const monthIdx = parseInt(m[2], 10);
-          const mon = (monthIdx >= 1 && monthIdx <= 12) ? months[monthIdx - 1] : m[2];
-          return mon + "'" + m[1].slice(2);
-        }
-        return s.slice(0, 7);
-      }
-
-      // Reads the profit value whatever the header is spelled:
-      // "Net Profit", "NetProfit", "Netprofit", or the older "Total Profit"
-      function readProfitField(i) {
-        if (!i) return 0;
-        if (i["Net Profit"] !== undefined) return i["Net Profit"];
-        if (i["NetProfit"] !== undefined) return i["NetProfit"];
-        if (i["Netprofit"] !== undefined) return i["Netprofit"];
-        if (i["Total Profit"] !== undefined) return i["Total Profit"];
-        return 0;
-      }
-
-      // Profit Graph — live Net Profit from the "Netprofit" sheet tab (Date | Net Profit)
-      function renderProfitChart(profitData, instant) {
-        const canvasEl = document.getElementById('profitChart');
-        if (!profitData || !profitData.length || !canvasEl) { setChartEmpty('profitChart', 'No profit rows yet — check the NetProfit tab.'); return; }
-        if (typeof Chart === 'undefined') return; // CDN blocked/offline — skip, don't break the page
-        setChartEmpty('profitChart', null);
-
-        // Keep only rows carrying a Date, parse them, drop unparseable junk
-        const entries = profitData
-          .map(i => ({
-            date: parseProfitDate(i && i["Date"]),
-            profit: readProfitField(i)
-          }))
-          .filter(e => e.date && !isNaN(e.profit))
-          .sort((a, b) => a.date - b.date);
-
-        // Roll rows that fall on the same month into one monthly net-profit point
-        const monthly = new Map();
-        entries.forEach(e => {
-          const key = e.date.getFullYear() + '-' + (e.date.getMonth() + 1);
-          monthly.set(key, (monthly.get(key) || 0) + e.profit);
-        });
-
-        const labels = Array.from(monthly.keys()).map(formatProfitDate);
-        const profits = Array.from(monthly.values());
-
-        const ctx = canvasEl.getContext('2d');
-        if (profitChartInstance) profitChartInstance.destroy();
-
-        profitChartInstance = new Chart(ctx, {
-          type: 'line',
-          data: {
-            labels: labels,
-            datasets: [{
-              label: 'Net Profit',
-              data: profits,
-              borderColor: '#B7FF72',
-              backgroundColor: (c) => {
-                const area = c.chart.chartArea;
-                if (!area) return 'rgba(183,255,114,0.25)';
-                const g = c.chart.ctx.createLinearGradient(0, area.top, 0, area.bottom);
-                g.addColorStop(0, 'rgba(183,255,114,0.55)');
-                g.addColorStop(1, 'rgba(183,255,114,0.03)');
-                return g;
-              },
-              fill: 'start',
-              tension: 0.4,
-              borderWidth: 3,
-              pointBackgroundColor: '#B7FF72',
-              pointBorderColor: themeInk(),
-              pointBorderWidth: 2,
-              pointRadius: 5,
-              pointHoverRadius: 7
-            }]
-          },
-          options: {
-            responsive: true,
-            maintainAspectRatio: false,
-            animation: { duration: instant ? 0 : 1200, easing: 'easeOutQuart' },
-            plugins: {
-              legend: { position: 'bottom', labels: { boxWidth: 12, padding: 12 } },
-              tooltip: {
-                callbacks: {
-                  label: (tc) => {
-                    // Chart.js v4: tooltip items expose the y value at tc.parsed.y
-                    const v = (tc.parsed && typeof tc.parsed.y === 'number')
-                      ? tc.parsed.y
-                      : Number(tc.raw);
-                    return ' ' + tc.dataset.label + ': ৳' +
-                      (isNaN(v) ? '0' : Math.round(v).toLocaleString('en-US'));
-                  }
-                }
-              }
-            },
-            scales: {
-              x: { grid: { display: false }, ticks: { color: themeTick() } },
-              y: {
-                beginAtZero: true,
-                grid: { color: themeGrid() },
-                ticks: { color: themeTick(), callback: (v) => '৳' + Math.round(Number(v)).toLocaleString('en-US') }
-              }
-            }
+          if (!list.length) {
+            container.innerHTML = `<div class="col-span-2 text-center py-8 text-slate-500 text-xs">No ${ventureActiveTab} ventures found.</div>`;
+            return;
           }
-        });
-      }
 
-      // Parses a cell that may be a number, a BDT string ("৳1,500", "1,500"), or text.
-      function parseDepositAmount(v) {
-        if (v === null || v === undefined || v === '') return 0;
-        if (typeof v === 'number') return isNaN(v) ? 0 : v;
-        const cleaned = String(v).replace(/[৳,\s]/g, '');
-        const n = parseFloat(cleaned);
-        return isNaN(n) ? 0 : n;
-      }
+          list.forEach(v => {
+            const isRun = v.status.toLowerCase() === 'running';
+            const card = document.createElement('div');
+            card.className = `p-4 sm:p-5 rounded-xl border ${
+              isRun ? 'bg-emerald-950/20 border-emerald-500/30' : 'bg-slate-950/40 border-white/5'
+            } backdrop-blur shadow-md`;
 
-      function getUnpaidMonthCount(row) {
-        return Math.max(parseDepositAmount(row && row["Total Unpaid"]), 0);
-      }
+            card.innerHTML = `
+              <div class="flex items-start justify-between gap-2 mb-3">
+                <div>
+                  <span class="text-[10px] uppercase font-bold tracking-wider px-2 py-0.5 rounded ${
+                    isRun ? 'bg-emerald-500/20 text-emerald-400' : 'bg-slate-800 text-slate-400'
+                  } mb-1 inline-block">${isRun ? '● Active Running' : '✓ Closed Realized'}</span>
+                  <h4 class="text-sm sm:text-base font-bold text-white">${escapeHtml(v.desc)}</h4>
+                </div>
+                <div class="text-right">
+                  <span class="text-xs sm:text-sm font-extrabold ${isRun ? 'text-lime-400' : 'text-emerald-400'}">${escapeHtml(v.roi || 'ROI')}</span>
+                  <span class="text-[10px] text-slate-500 block">${isRun ? 'Expected ROI' : 'Realized Return'}</span>
+                </div>
+              </div>
 
-      function getUnpaidBalanceBdt(row) {
-        return getUnpaidMonthCount(row) * MONTHLY_CONTRIBUTION_BDT;
-      }
+              <div class="grid grid-cols-3 gap-2 py-2.5 px-3 rounded-lg bg-slate-900/60 border border-white/5 text-xs mb-3">
+                <div>
+                  <span class="text-[10px] text-slate-500 block">Capital</span>
+                  <span class="font-bold text-slate-200">${formatCurrency(v.principal)}</span>
+                </div>
+                <div>
+                  <span class="text-[10px] text-slate-500 block">${isRun ? 'Projected Profit' : 'Net Profit'}</span>
+                  <span class="font-bold text-emerald-400">${formatCurrency(isRun ? v.projectedProfit : v.realizedProfit)}</span>
+                </div>
+                <div>
+                  <span class="text-[10px] text-slate-500 block">Duration</span>
+                  <span class="font-bold text-slate-300">${v.days ? v.days + ' Days' : 'Cycle'}</span>
+                </div>
+              </div>
 
-      // Deposits Chart — per-member total deposit (ranked bar chart)
-      // Each member's lifetime total = sum of their "Amount" payment rows
-      // (falls back to MemberStatus "Total Paid" when Payments is empty).
-      function renderDepositChart(dashboardData, instant) {
-        if (!dashboardData) return;
-        if (typeof Chart === 'undefined') return; // CDN blocked/offline — skip, don't break the page
-
-        // Sum each member's payment rows: the Payments tab holds one row per payment
-        // (Member Name + "Amount"), so adding them equals that member's exact total
-        // in the sheet. Falls back to the MemberStatus "Total Paid" cell when Payments
-        // is empty.
-        const paymentRows = dashboardData.Payments || [];
-        const usePayments = paymentRows.length > 0;
-        const source = usePayments ? paymentRows : (dashboardData.MemberStatus || []);
-        if (!source.length) { setChartEmpty('depositChart', 'No deposit rows yet — check the Payments tab.'); return; }
-
-        const byMember = new Map();
-        source.forEach(m => {
-          if (!m) return;
-          const name = String(m["Member Name"] || m["Name"] || m["Member"] || "").trim();
-          if (!name) return;
-          const raw = usePayments
-            ? (m["Amount"] !== undefined ? m["Amount"] :
-               m["Amount"] !== undefined ? m["Amount"] :
-               m["Total Paid"] !== undefined ? m["Total Paid"] :
-               m["TotalPaid"] !== undefined ? m["TotalPaid"] : 0)
-            : (m["Total Paid"] !== undefined ? m["Total Paid"] :
-               m["TotalPaid"] !== undefined ? m["TotalPaid"] :
-               m["Total Deposit"] !== undefined ? m["Total Deposit"] :
-               m["Deposit"] !== undefined ? m["Deposit"] : 0);
-          const total = parseDepositAmount(raw);
-          if (!usePayments && byMember.has(name)) return; // one total row per member
-          byMember.set(name, (byMember.get(name) || 0) + total);
-        });
-
-        const rows = Array.from(byMember.entries())
-          .map(([name, total]) => ({ name, total }))
-          .filter(r => r.name)
-          // Rank biggest depositors first for a clean bar chart
-          .sort((a, b) => b.total - a.total);
-
-        if (!rows.length) { setChartEmpty('depositChart', 'No deposit rows yet — check the Payments tab.'); return; }
-        setChartEmpty('depositChart', null);
-
-        const labels = rows.map(r => r.name);
-        const totals = rows.map(r => r.total);
-
-        const ctx = document.getElementById('depositChart').getContext('2d');
-
-        if (depositChartInstance) depositChartInstance.destroy();
-
-        depositChartInstance = new Chart(ctx, {
-          type: 'bar',
-          data: {
-            labels: labels,
-            datasets: [{
-              label: 'Total Deposit',
-              data: totals,
-              backgroundColor: (c) => {
-                const area = c.chart.chartArea;
-                if (!area) return '#FF6115';
-                const g = c.chart.ctx.createLinearGradient(0, area.bottom, 0, area.top);
-                g.addColorStop(0, 'rgba(255,97,21,0.35)');
-                g.addColorStop(1, '#FF6115');
-                return g;
-              },
-              hoverBackgroundColor: '#FF6115',
-              borderColor: '#FFFCF4',
-              borderWidth: 2,
-              borderRadius: 8,
-              barPercentage: 0.7,
-              categoryPercentage: 0.9,
-              maxBarThickness: 30
-            }]
-          },
-          options: {
-            responsive: true,
-            maintainAspectRatio: false,
-            animation: {
-              duration: instant ? 0 : 1200,
-              easing: 'easeOutQuart',
-              delay(context) {
-                if (instant) return 0;
-                return context.type === 'data' ? context.dataIndex * 80 : 0;
-              }
-            },
-            plugins: {
-              legend: { display: false },
-              tooltip: {
-                callbacks: {
-                  label: (tc) => {
-                    const v = (tc.parsed && typeof tc.parsed.y === 'number')
-                      ? tc.parsed.y
-                      : Number(tc.raw);
-                    return ' ' + tc.dataset.label + ': ৳' +
-                      (isNaN(v) ? '0' : Math.round(v).toLocaleString('en-US'));
-                  }
-                }
-              }
-            },
-            scales: {
-              y: {
-                beginAtZero: true,
-                grid: { color: themeGrid() },
-                ticks: { color: themeTick(), callback: (v) => '৳' + Math.round(Number(v)).toLocaleString('en-US') }
-              },
-              x: {
-                grid: { display: false },
-                ticks: { color: themeTick(), maxRotation: 45, minRotation: 35, autoSkip: false, font: { size: 11 } }
-              }
-            }
-          }
-        });
-      }
-
-      // Outstanding balance per member, derived from expected contributions minus total paid.
-      // Member search applies so this chart stays aligned with the member status table.
-      function renderUnpaidBalanceChart(statusData, instant) {
-        const canvasEl = document.getElementById('unpaidBalanceChart');
-        if (!canvasEl) return;
-        if (typeof Chart === 'undefined') return; // CDN blocked/offline — skip, don't break the page
-
-        if (unpaidBalanceChartInstance) {
-          unpaidBalanceChartInstance.destroy();
-          unpaidBalanceChartInstance = null;
+              <div class="flex items-center justify-between text-[11px] text-slate-400">
+                <span>Start: <strong class="text-slate-300">${escapeHtml(v.startDate || '—')}</strong></span>
+                <span>Closes: <strong class="text-slate-300">${escapeHtml(v.endDate || '—')}</strong></span>
+              </div>
+            `;
+            container.appendChild(card);
+          });
         }
 
-        const rows = (statusData || [])
-          .map(row => {
-            return {
-              name: String((row && row["Member Name"]) || '').trim(),
-              unpaidMonths: getUnpaidMonthCount(row),
-              unpaid: getUnpaidBalanceBdt(row)
-            };
-          })
-          .filter(row => row.name && row.unpaidMonths > 0)
-          .sort((a, b) => b.unpaid - a.unpaid);
+        drawVentures();
+      }
 
-        if (!rows.length) {
-          const hasMemberRows = statusData && statusData.length;
-          const emptyMessage = hasMemberRows
-            ? 'No unpaid balances found for the matching members.'
-            : accFilter.q
-              ? 'No members match this search.'
-              : 'No member status rows yet — check the MemberStatus tab.';
-          const box = canvasEl.closest('.chart-box');
-          if (box) {
-            box.style.height = '220px';
-            box.style.maxHeight = 'none';
-            box.style.aspectRatio = 'auto';
+      // ============================================================
+      // 8. AUDITED CASH & BANK RECONCILIATION LEDGER
+      // ============================================================
+      function renderCashLedger(ledger) {
+        const tbody = document.getElementById('cashLedgerBody');
+        if (!tbody) return;
+
+        document.querySelectorAll('.ledger-filter-btn').forEach(btn => {
+          btn.onclick = () => {
+            document.querySelectorAll('.ledger-filter-btn').forEach(b => b.classList.remove('active', 'bg-emerald-500/20', 'text-emerald-300'));
+            btn.classList.add('active', 'bg-emerald-500/20', 'text-emerald-300');
+            ledgerActiveCategory = btn.dataset.cat;
+            drawLedger();
+          };
+        });
+
+        function drawLedger() {
+          tbody.innerHTML = '';
+          const list = (ledger || []).filter(item => {
+            if (ledgerActiveCategory === 'all') return true;
+            return item.category === ledgerActiveCategory;
+          });
+
+          if (!list.length) {
+            tbody.innerHTML = `<tr><td colspan="6" class="text-center py-6 text-slate-500 text-xs">No transactions matching "${ledgerActiveCategory}".</td></tr>`;
+            return;
           }
-          setChartEmpty('unpaidBalanceChart', emptyMessage);
+
+          list.forEach(row => {
+            const tr = document.createElement('tr');
+            tr.className = 'hover:bg-white/[0.02] transition';
+            const isInflow = row.inflow > 0;
+            const isOutflow = row.outflow > 0;
+
+            tr.innerHTML = `
+              <td class="py-2.5 px-3 sm:px-4 text-slate-400 whitespace-nowrap font-mono text-[11px]">${escapeHtml(row.date)}</td>
+              <td class="py-2.5 px-3 sm:px-4 font-medium text-slate-200">${escapeHtml(row.desc)}</td>
+              <td class="py-2.5 px-3 sm:px-4">
+                <span class="inline-block px-2 py-0.5 rounded text-[10px] font-semibold bg-slate-800 text-slate-300 border border-slate-700/60">${escapeHtml(row.category)}</span>
+              </td>
+              <td class="py-2.5 px-3 sm:px-4 text-right font-bold text-emerald-400">${isInflow ? '+' + formatCurrency(row.inflow) : '—'}</td>
+              <td class="py-2.5 px-3 sm:px-4 text-right font-bold text-rose-400">${isOutflow ? '−' + formatCurrency(row.outflow) : '—'}</td>
+              <td class="py-2.5 px-3 sm:px-4 text-right font-bold text-white font-mono">${formatCurrency(row.balance)}</td>
+            `;
+            tbody.appendChild(tr);
+          });
+        }
+
+        drawLedger();
+      }
+
+      // ============================================================
+      // 9. MEMBER EQUITY & ARREARS AUDIT LEDGER TABLE
+      // ============================================================
+      // ============================================================
+      // 10. ADVANCES & CAPITAL RESERVE QUOTA TRACKER
+      // ============================================================
+      function renderAdvancesTracker(advances) {
+        const grid = document.getElementById('advancesGrid');
+        if (!grid) return;
+
+        grid.innerHTML = '';
+        const list = (advances || []).filter(a => a.total > 0);
+
+        if (!list.length) {
+          grid.innerHTML = `<div class="col-span-4 text-center py-4 text-slate-500 text-xs">No active advances recorded.</div>`;
           return;
         }
-        setChartEmpty('unpaidBalanceChart', null);
 
-        // Give every member a readable row, including on narrow phones.
-        const box = canvasEl.closest('.chart-box');
-        if (box) {
-          const vw = window.innerWidth || document.documentElement.clientWidth;
-          const rowH = vw <= 380 ? 30 : vw <= 480 ? 32 : vw <= 640 ? 36 : 40;
-          box.style.height = Math.max(220, rows.length * rowH + 90) + 'px';
-          box.style.maxHeight = 'none';
-          box.style.aspectRatio = 'auto';
-        }
-
-        const unpaidAmountLabelPlugin = {
-          id: 'unpaidBalanceAmountLabels',
-          afterDatasetsDraw(chart) {
-            const chartArea = chart.chartArea;
-            const bars = chart.getDatasetMeta(0).data;
-            const values = chart.data.datasets[0].data;
-            const ctx = chart.ctx;
-            const fontSize = (window.innerWidth || document.documentElement.clientWidth) <= 480 ? 10 : 11;
-
-            ctx.save();
-            ctx.font = '600 ' + fontSize + 'px Inter, sans-serif';
-            ctx.textBaseline = 'middle';
-            bars.forEach((bar, index) => {
-              const label = formatCurrency(values[index]);
-              const labelWidth = ctx.measureText(label).width;
-              const barWidth = Math.abs(bar.x - bar.base);
-              let x = bar.x + 8;
-              let align = 'left';
-
-              if (barWidth >= labelWidth + 14) {
-                x = bar.x - 8;
-                align = 'right';
-              } else if (x + labelWidth > chartArea.right - 4) {
-                x = chartArea.right - 4;
-                align = 'right';
-              }
-
-              ctx.textAlign = align;
-              ctx.lineWidth = 2;
-              ctx.strokeStyle = 'rgba(15,23,42,0.72)';
-              ctx.strokeText(label, x, bar.y);
-              ctx.fillStyle = '#FFFFFF';
-              ctx.fillText(label, x, bar.y);
-            });
-            ctx.restore();
-          }
-        };
-
-        unpaidBalanceChartInstance = new Chart(canvasEl.getContext('2d'), {
-          type: 'bar',
-          data: {
-            labels: rows.map(row => row.name),
-            datasets: [{
-              label: 'Unpaid Balance',
-              data: rows.map(row => row.unpaid),
-              backgroundColor: (context) => {
-                const area = context.chart.chartArea;
-                if (!area) return '#ffffff';
-                const gradient = context.chart.ctx.createLinearGradient(area.left, 0, area.right, 0);
-                gradient.addColorStop(0, '#16aa80');
-                gradient.addColorStop(1, ' #176b53');
-                return gradient;
-              },
-              hoverBackgroundColor: '#00f9b3',
-              borderColor: 'rgba(255,228,230,0.9)',
-              borderWidth: 1,
-              borderRadius: 8,
-              borderSkipped: false,
-              barPercentage: 0.72,
-              categoryPercentage: 0.88,
-              maxBarThickness: 30
-            }]
-          },
-          plugins: [unpaidAmountLabelPlugin],
-          options: {
-            indexAxis: 'y',
-            responsive: true,
-            maintainAspectRatio: false,
-            color: '#FFFFFF',
-            animation: { duration: instant ? 0 : 1000, easing: 'easeOutQuart' },
-            plugins: {
-              legend: { display: false },
-              tooltip: {
-                titleColor: '#FFFFFF',
-                bodyColor: '#FFFFFF',
-                callbacks: {
-                  label: (tooltip) => {
-                    const row = rows[tooltip.dataIndex];
-                    const monthLabel = row.unpaidMonths === 1 ? 'month' : 'months';
-                    return ' ' + row.unpaidMonths + ' unpaid ' + monthLabel + ' × ' +
-                      formatCurrency(MONTHLY_CONTRIBUTION_BDT) + ' = ' + formatCurrency(row.unpaid);
-                  }
-                }
-              }
-            },
-            scales: {
-              x: {
-                beginAtZero: true,
-                ticks: { color: '#FFFFFF', callback: value => '৳' + Math.round(Number(value)).toLocaleString('en-US') }
-              },
-              y: {
-                grid: { display: false },
-                ticks: {
-                  autoSkip: false,
-                  maxRotation: 0,
-                  color: '#ffffff',
-                  font: { size: (window.innerWidth || document.documentElement.clientWidth) <= 480 ? 11 : 12, weight: '600' }
-                }
-              }
-            }
-          }
-        });
-      }
-
-      // Count-up helper for table numbers
-      function animateTableCount(el, target, duration) {
-        const start = performance.now();
-        function step(now) {
-          const p = Math.min((now - start) / duration, 1);
-          const eased = 1 - Math.pow(1 - p, 3);
-          el.textContent = Math.round(target * eased);
-          if (p < 1) requestAnimationFrame(step);
-        }
-        requestAnimationFrame(step);
-      }
-
-      // Member Status List — staggered rows, animated progress bars, pulsing badges
-      // Sorted defaulters-first (highest unpaid on top) with a Status badge + Total Paid column.
-      function renderCollectionRate(statusData) {
-        const text = document.getElementById('acc-collect-text');
-        const fill = document.getElementById('acc-collect-fill');
-        if (!text && !fill) return;
-        let paidSum = 0, expectedSum = 0;
-        (statusData || []).forEach(row => {
-          paidSum += parseDepositAmount(row["Total Paid"]);
-          expectedSum += parseDepositAmount(row["Expected payments"]);
-        });
-        const pct = expectedSum > 0 ? Math.min(Math.round((paidSum / expectedSum) * 100), 100) : 0;
-        if (text) text.textContent = pct + '% · ' + formatCurrency(paidSum) + ' of ' + formatCurrency(expectedSum);
-        if (fill) fill.style.width = pct + '%';
-      }
-
-      function populateMemberStatusTable(statusData, instant) {
-        const tbody = document.getElementById("memberStatusTable");
-        tbody.innerHTML = "";
-
-        if (!statusData) return;
-        renderCollectionRate(statusData);
-
-        const sorted = statusData.slice().sort((a, b) =>
-          getUnpaidMonthCount(b) - getUnpaidMonthCount(a));
-
-        sorted.forEach((row, i) => {
-          const tr = document.createElement("tr");
-          tr.className = "ms-row";
-          tr.style.animationDelay = (instant ? 0 : i * 70) + "ms";
-
-          const unpaidMonths = getUnpaidMonthCount(row);
-          const expected = parseDepositAmount(row["Expected payments"]);
-          const paid = parseDepositAmount(row["Total Paid"]);
-          const pct = expected > 0 ? Math.min(Math.round((paid / expected) * 100), 100) : 0;
-          const sheetStatus = String(row["Status"] || "").trim();
-          const statusLabel = sheetStatus || (unpaidMonths > 0 ? 'Partial' : 'Paid');
-          const statusCls = statusLabel.toLowerCase() === 'paid' ? 'ms-badge-paid'
-            : statusLabel.toLowerCase() === 'partial' ? 'ms-badge-unpaid' : 'ms-badge-neutral';
-
-          tr.innerHTML = `
-            <td><span class="ms-name">${escapeHtml(row["Member Name"])}</span></td>
-            <td><span class="ms-badge ${statusCls}">${escapeHtml(statusLabel)}</span></td>
-            <td class="ms-num">0</td>
-            <td>
-              <span class="ms-bar"><span class="ms-bar-fill ${pct >= 100 ? 'ms-bar-full' : ''}"></span></span>
-              <span class="ms-pct">${pct}%</span>
-            </td>
-            <td><span class="ms-badge ${unpaidMonths > 0 ? 'ms-badge-unpaid' : 'ms-badge-paid'}">${unpaidMonths > 0 ? unpaidMonths : '✓ Paid Up'}</span></td>
-            <td><span class="ms-paid">৳0</span></td>
+        list.forEach(a => {
+          const card = document.createElement('div');
+          card.className = 'p-3.5 rounded-xl bg-slate-900/60 border border-amber-500/20 backdrop-blur shadow-sm';
+          card.innerHTML = `
+            <div class="flex items-center justify-between mb-1.5">
+              <span class="text-[10px] font-mono font-bold text-amber-400 bg-amber-500/15 px-1.5 py-0.5 rounded">${escapeHtml(a.id)}</span>
+              <span class="text-[10px] px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-400 border border-emerald-500/20 font-bold">${a.quotaRemaining} Quota Avail</span>
+            </div>
+            <h4 class="text-xs font-bold text-white truncate mb-1">${escapeHtml(a.name)}</h4>
+            <div class="flex items-center justify-between text-xs mt-2 pt-2 border-t border-white/5">
+              <span class="text-slate-400 text-[11px]">1st Advance</span>
+              <span class="font-extrabold text-amber-300">${formatCurrency(a.adv1st || a.total)}</span>
+            </div>
           `;
-          tbody.appendChild(tr);
-          const paidEl = tr.querySelector('.ms-paid');
-          if (paidEl) paidEl.textContent = formatCurrency(paid);
-
-          // Count the Expected number up
-          const numEl = tr.querySelector('.ms-num');
-          if (instant) {
-            // Snapshot mode: show the number + bar immediately (no per-row anims)
-            if (numEl) numEl.textContent = expected;
-            const fill = tr.querySelector('.ms-bar-fill');
-            if (fill) fill.style.width = pct + '%';
-          } else {
-            if (numEl) animateTableCount(numEl, expected, 600);
-
-            // Fill the progress bar after the row slides in
-            setTimeout(() => {
-              const fill = tr.querySelector('.ms-bar-fill');
-              if (fill) fill.style.width = pct + '%';
-            }, 300 + i * 70);
-          }
+          grid.appendChild(card);
         });
       }
 
-      // Retry button — manually re-fetch from Google Apps Script
+      // ============================================================
+      // 11. EVENT LISTENERS & RESIZE MANAGEMENT
+      // ============================================================
+      const quickRefresh = document.getElementById('acc-quick-refresh-btn');
+      if (quickRefresh) {
+        quickRefresh.addEventListener('click', () => {
+          fetchDashboardData();
+        });
+      }
+
       const retryBtn = document.getElementById('acc-retry-btn');
       if (retryBtn) {
         retryBtn.addEventListener('click', () => {
-          retryBtn.disabled = true;
-          fetchDashboardData().finally(() => { retryBtn.disabled = false; });
+          fetchDashboardData();
         });
       }
 
-      // When the Accounts page becomes visible again, re-render everything
-      // (charts built while the page was hidden are created at 0 size and stay blank)
-      window.refreshAccountsCharts = function () {
+      const paidToastClose = document.getElementById('acc-paid-toast-close');
+      if (paidToastClose) paidToastClose.addEventListener('click', hidePaidToast);
+
+      window.refreshAccountsCharts = function() {
         const page = document.getElementById('page-accounts');
         if (page && page.classList.contains('active') && cachedData) {
-          // Instant re-render (no replay of 5s counts / chart animations on re-entry)
           renderDashboard(cachedData, true);
-          setTimeout(alignInvCenter, 120);
         }
       };
 
-      // Keep the investment center text aligned with the doughnut on window resize
-      window.addEventListener('resize', () => setTimeout(alignInvCenter, 60));
+      window.addEventListener('resize', () => {
+        const page = document.getElementById('page-accounts');
+        if (page && page.classList.contains('active') && cachedData) {
+          if (currentStatusChartInstance) {
+            setCurrentStatusChartHeight(currentStatusChartInstance.data.labels.length);
+            currentStatusChartInstance.resize();
+          }
+          if (advanceChartInstance) {
+            setAdvanceChartHeight(advanceChartInstance.data.labels.length);
+            advanceChartInstance.resize();
+          }
+          if (investmentChartInstance) investmentChartInstance.resize();
+          if (profitChartInstance) profitChartInstance.resize();
+          if (investmentPortfolioChartInstance) investmentPortfolioChartInstance.resize();
+          if (unpaidBalanceChartInstance) unpaidBalanceChartInstance.resize();
+        }
+      });
 
-      // ===== Initial load: paint cached data instantly, then refresh in the background =====
-      // Google Apps Script is slow, so a full reload used to sit on a blank dashboard
-      // for seconds. Now the last-known data shows immediately (from localStorage)
-      // and the live fetch updates it silently.
-      (function initialLoad() {
+      // Sheet-synced dashboard renderers. The KPI markup and styles remain intact.
+      function parseSheetDate(value) {
+        if (!value) return null;
+        const source = String(value).trim();
+        let parts = source.match(/^Date\((\d{4}),\s*(\d{1,2}),\s*(\d{1,2})/i);
+        if (parts) return new Date(Number(parts[1]), Number(parts[2]), Number(parts[3]));
+        parts = source.match(/^(\d{1,2})[-\s]([A-Za-z]{3,})[-\s,]+(\d{4})$/);
+        if (parts) {
+          const month = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'].indexOf(parts[2].slice(0, 3).toLowerCase());
+          if (month >= 0) return new Date(Number(parts[3]), month, Number(parts[1]));
+        }
+        parts = source.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);
+        if (parts) return new Date(Number(parts[1]), Number(parts[2]) - 1, Number(parts[3]));
+        const parsed = new Date(source);
+        return isNaN(parsed.getTime()) ? null : parsed;
+      }
+
+      function displayPercent(value) {
+        if (value === null || value === undefined || value === '') return '—';
+        const text = String(value).trim();
+        if (text.endsWith('%')) return text;
+        const number = Number(text);
+        if (!Number.isFinite(number)) return '—';
+        return (Math.abs(number) <= 1 ? number * 100 : number).toFixed(1) + '%';
+      }
+
+      function getCurrentPaymentBucket(item, contribution) {
+        const status = String(item && item.status || '').trim().toLowerCase();
+        const amount = Number(item && item.amount) || 0;
+        if (/partial/.test(status)) return 'Partial';
+        if ((/\b(paid|cleared|complete|completed)\b/.test(status) && !/unpaid|not\s+paid/.test(status)) || amount >= contribution) return 'Paid';
+        if (amount > 0) return 'Partial';
+        return 'Pending';
+      }
+
+      function getCurrentCycleKey(records) {
+        const record = (records || []).find(item => item.month || item.year);
+        return record ? [record.month, record.year].filter(Boolean).map(value => String(value).trim().toLowerCase()).join(' ') : '';
+      }
+
+      function notifyNewlyPaid(previous, current) {
+        const page = document.getElementById('page-accounts');
+        if (!page || !page.classList.contains('active') || document.visibilityState === 'hidden') return;
+        const oldRecords = previous.currentStatus || [];
+        const newRecords = current.currentStatus || [];
+        const oldCycle = getCurrentCycleKey(oldRecords);
+        const newCycle = getCurrentCycleKey(newRecords);
+        if (oldCycle && newCycle && oldCycle !== newCycle) return;
+
+        const oldContribution = Number(previous.summary && previous.summary.monthlyContribution) || MONTHLY_CONTRIBUTION_BDT;
+        const contribution = Number(current.summary && current.summary.monthlyContribution) || MONTHLY_CONTRIBUTION_BDT;
+        const oldByMember = new Map(oldRecords.map(item => [String(item.id || item.name).trim().toLowerCase(), item]));
+        const newlyPaid = newRecords.filter(item => {
+          const key = String(item.id || item.name).trim().toLowerCase();
+          const before = oldByMember.get(key);
+          return (!before || getCurrentPaymentBucket(before, oldContribution) !== 'Paid') && getCurrentPaymentBucket(item, contribution) === 'Paid';
+        });
+        if (!newlyPaid.length) return;
+
+        const total = newlyPaid.reduce((sum, item) => sum + (Number(item.amount) || contribution), 0);
+        const names = newlyPaid.slice(0, 3).map(item => item.name);
+        const cycleRecord = newRecords.find(item => item.month);
+        const cycleLabel = (cycleRecord && [cycleRecord.month, cycleRecord.year].filter(Boolean).join(' ')) || 'the current cycle';
+        const message = newlyPaid.length === 1
+          ? names[0] + ' paid for ' + cycleLabel + ' · ' + formatCurrency(total)
+          : names.join(', ') + (newlyPaid.length > names.length ? ' +' + (newlyPaid.length - names.length) + ' more' : '') + ' paid for ' + cycleLabel + ' · ' + formatCurrency(total) + ' total';
+        showPaidToast(message);
+      }
+
+      function showPaidToast(message) {
+        const toast = document.getElementById('acc-paid-toast');
+        const text = document.getElementById('acc-paid-toast-text');
+        if (!toast || !text) return;
+        if (paidToastTimer) clearTimeout(paidToastTimer);
+        if (paidToastHideTimer) clearTimeout(paidToastHideTimer);
+        text.textContent = message;
+        toast.hidden = false;
+        requestAnimationFrame(() => toast.classList.add('is-visible'));
+        paidToastTimer = setTimeout(hidePaidToast, 6000);
+      }
+
+      function hidePaidToast() {
+        const toast = document.getElementById('acc-paid-toast');
+        if (!toast) return;
+        if (paidToastTimer) clearTimeout(paidToastTimer);
+        paidToastTimer = null;
+        if (paidToastHideTimer) clearTimeout(paidToastHideTimer);
+        toast.classList.remove('is-visible');
+        paidToastHideTimer = setTimeout(() => {
+          toast.hidden = true;
+          paidToastHideTimer = null;
+        }, 220);
+      }
+
+      function setCurrentStatusChartHeight(memberCount) {
+        const canvas = document.getElementById('currentStatusChart');
+        const box = canvas && canvas.closest('.chart-box');
+        const compact = window.matchMedia && window.matchMedia('(max-width: 640px)').matches;
+        if (box) {
+          const rowHeight = compact ? 18 : 30;
+          const baseHeight = compact ? 70 : 94;
+          const minHeight = compact ? 180 : 250;
+          const maxHeight = compact ? 300 : 460;
+          box.style.height = Math.max(minHeight, Math.min(maxHeight, memberCount * rowHeight + baseHeight)) + 'px';
+        }
+        return compact;
+      }
+
+      function setAdvanceChartHeight(memberCount) {
+        const canvas = document.getElementById('advanceChart');
+        const box = canvas && canvas.closest('.chart-box');
+        const compact = window.matchMedia && window.matchMedia('(max-width: 640px)').matches;
+        if (box) {
+          const height = compact
+            ? Math.max(350, Math.min(410, memberCount * 10 + 250))
+            : Math.max(350, Math.min(480, memberCount * 14 + 180));
+          box.style.height = height + 'px';
+        }
+        return compact;
+      }
+
+      function showAccountChartEmpty(canvas, message) {
+        if (!canvas) return;
+        canvas.style.display = 'none';
+        const box = canvas.closest('.chart-box');
+        if (!box) return;
+        let note = box.querySelector('.chart-empty');
+        if (!note) {
+          note = document.createElement('p');
+          note.className = 'chart-empty';
+          box.appendChild(note);
+        }
+        note.textContent = message;
+      }
+
+      function prepareAccountChart(canvas) {
+        if (!canvas) return;
+        canvas.style.display = '';
+        const box = canvas.closest('.chart-box');
+        const note = box && box.querySelector('.chart-empty');
+        if (note) note.remove();
+      }
+
+      function renderDashboard(data, instant) {
+        if (!data) return;
+        populateSummary(data.summary, instant, data.memberStatus);
+        renderCurrentStatusChart(data.currentStatus, data.summary, instant);
+        renderAdvanceChart(data.advances, instant);
+        renderInvestmentChart(data.investment, instant);
+        renderProfitChart(data.netProfit, data.investment, instant);
+        renderInvestmentPortfolioChart(data.investment, instant);
+        populateInvestmentDetailsTable(data.investment);
+        renderUnpaidBalanceChart(data.memberStatus, instant);
+        populateMemberStatusTable(data.memberStatus);
+        markAllChartsLoaded();
+      }
+
+      function populateSummary(summary, instant, memberStatus) {
+        if (!summary || !summary.targets) return;
+        ['totalAmount', 'monthlyDeposit', 'advance', 'profit', 'activeInvestment', 'remainingCash'].forEach(id => {
+          const element = document.getElementById(id);
+          if (!element) return;
+          const value = Number(summary.targets[id]) || 0;
+          if (instant) element.textContent = formatCurrency(value);
+          else animateValue(element, value, 850);
+        });
+        const members = memberStatus || [];
+        const paid = members.reduce((total, member) => total + (Number(member.paidInstallments) || 0), 0);
+        const expected = members.reduce((total, member) => total + (Number(member.expectedInstallments) || 0), 0);
+        const percentage = expected ? Math.min(100, Math.round(paid / expected * 100)) : 0;
+        const text = document.getElementById('acc-collect-text');
+        const fill = document.getElementById('acc-collect-fill');
+        if (text) text.textContent = expected ? percentage + '% · ' + paid.toLocaleString('en-US') + ' of ' + expected.toLocaleString('en-US') + ' installments' : 'No installment data available';
+        if (fill) fill.style.width = percentage + '%';
+      }
+
+      function renderCurrentStatusChart(currentStatus, summary, instant) {
+        const canvas = document.getElementById('currentStatusChart');
+        if (currentStatusChartInstance) { currentStatusChartInstance.destroy(); currentStatusChartInstance = null; }
+        if (!canvas) return;
+        if (paidTickerTimer) clearInterval(paidTickerTimer);
+        const ticker = document.getElementById('paidTickerText');
+        const month = currentStatus && currentStatus.find(item => item.month);
+        const cycle = month ? [month.month, month.year].filter(Boolean).join(' ') : 'current cycle';
+        const contribution = Number(summary && summary.monthlyContribution) || MONTHLY_CONTRIBUTION_BDT;
+        const getBucket = item => getCurrentPaymentBucket(item, contribution);
+        const paidMembers = (currentStatus || []).filter(item => getBucket(item) === 'Paid');
+        if (ticker) {
+          if (!paidMembers.length) ticker.textContent = currentStatus && currentStatus.length ? 'No completed payments recorded for ' + cycle + ' yet' : 'Current payment status is not available';
+          else {
+            let index = 0;
+            const tick = () => {
+              if (document.visibilityState === 'hidden') return;
+              const item = paidMembers[index++ % paidMembers.length];
+              const amount = Number(item.amount) || (getBucket(item) === 'Paid' ? contribution : 0);
+              ticker.textContent = '✓ ' + item.name + ' · ' + cycle + ' · ' + formatCurrency(amount);
+              ticker.classList.remove('paid-pop');
+              void ticker.offsetWidth;
+              ticker.classList.add('paid-pop');
+            };
+            tick();
+            if (paidMembers.length > 1) paidTickerTimer = setInterval(tick, 3200);
+          }
+        }
+        if (!currentStatus || !currentStatus.length) {
+          showAccountChartEmpty(canvas, 'No current payment status is available in the sheet.');
+          return;
+        }
+        if (typeof Chart === 'undefined') {
+          showAccountChartEmpty(canvas, 'Chart library is unavailable. Reload the page to try again.');
+          return;
+        }
+        prepareAccountChart(canvas);
+        const records = currentStatus.map(item => {
+          const status = getBucket(item);
+          const isPaid = status === 'Paid';
+          return {
+            item,
+            status,
+            amountPaid: isPaid ? Math.min(contribution, Math.max(0, Number(item.amount) || contribution)) : null
+          };
+        }).sort((a, b) => {
+          if (a.status === 'Paid' && b.status !== 'Paid') return -1;
+          if (b.status === 'Paid' && a.status !== 'Paid') return 1;
+          return (Number(b.amountPaid) || 0) - (Number(a.amountPaid) || 0) || a.item.name.localeCompare(b.item.name);
+        });
+        const compact = setCurrentStatusChartHeight(records.length);
+        currentStatusChartInstance = new Chart(canvas.getContext('2d'), {
+          type: 'bar',
+          data: {
+            labels: records.map(record => record.item.name),
+            datasets: [{
+              label: 'Paid contribution',
+              data: records.map(record => record.amountPaid),
+              backgroundColor: 'rgba(0, 0, 0, 0)',
+              borderColor: context => {
+                const record = records[context.dataIndex];
+                if (!record || record.status !== 'Paid') return 'rgba(0, 0, 0, 0)';
+                const area = context.chart.chartArea;
+                if (!area) return '#34d399';
+                const gradient = context.chart.ctx.createLinearGradient(area.left, 0, area.right, 0);
+                gradient.addColorStop(0, '#34d399');
+                gradient.addColorStop(0.55, '#b7ff72');
+                gradient.addColorStop(1, '#22d3ee');
+                return gradient;
+              },
+              borderWidth: compact ? 2 : 2.5,
+              borderRadius: 5,
+              borderSkipped: false,
+              maxBarThickness: compact ? 12 : 18
+            }]
+          },
+          options: {
+            indexAxis: 'y', responsive: true, maintainAspectRatio: false,
+            animation: { duration: instant ? 0 : 700, easing: 'easeOutQuart' },
+            plugins: {
+              legend: { display: false },
+              tooltip: {
+                callbacks: {
+                  title: context => records[context[0].dataIndex].item.name + ' · Paid',
+                  label: context => ' Contribution: ' + formatCurrency(context.raw)
+                }
+              }
+            },
+            scales: {
+              x: { beginAtZero: true, max: contribution, grid: { color: 'rgba(255,255,255,0.06)' }, ticks: { maxTicksLimit: compact ? 4 : 6, color: '#94a3b8', font: { size: compact ? 8 : 10 }, callback: value => formatCurrency(value) } },
+              y: { grid: { display: false }, ticks: { autoSkip: false, color: '#e2e8f0', font: { size: compact ? 8 : 10, weight: '600' } } }
+            }
+          }
+        });
+      }
+
+      function renderAdvanceChart(advances, instant) {
+        const canvas = document.getElementById('advanceChart');
+        if (advanceChartInstance) { advanceChartInstance.destroy(); advanceChartInstance = null; }
+        if (!canvas) return;
+        const records = advances || [];
+        if (!records.length) { showAccountChartEmpty(canvas, 'No member advance records are available in the sheet.'); return; }
+        if (typeof Chart === 'undefined') { showAccountChartEmpty(canvas, 'Chart library is unavailable. Reload the page to try again.'); return; }
+        prepareAccountChart(canvas);
+        const compact = setAdvanceChartHeight(records.length);
+        const advanceProgress = records.map(item => {
+          const firstPaid = Number(item.adv1st) > 0;
+          const secondPaid = Number(item.adv2nd) > 0;
+          const count = Number(firstPaid) + Number(secondPaid);
+          return {
+            item,
+            count,
+            progress: count ? count / 2 : null,
+            totalPaid: (Number(item.adv1st) || 0) + (Number(item.adv2nd) || 0)
+          };
+        });
+        advanceChartInstance = new Chart(canvas.getContext('2d'), {
+          type: 'bar',
+          data: {
+            labels: records.map(item => item.name),
+            datasets: [{
+              label: 'Advance progress',
+              data: advanceProgress.map(record => record.progress),
+              backgroundColor: context => {
+                const area = context.chart.chartArea;
+                if (!area) return '#f5b942';
+                const gradient = context.chart.ctx.createLinearGradient(0, area.bottom, 0, area.top);
+                gradient.addColorStop(0, '#fb7185');
+                gradient.addColorStop(0.5, '#f5b942');
+                gradient.addColorStop(1, '#18b78d');
+                return gradient;
+              },
+              borderWidth: 0,
+              borderRadius: 5,
+              maxBarThickness: compact ? 13 : 22,
+              categoryPercentage: 0.78,
+              barPercentage: 0.82
+            }]
+          },
+          options: {
+            responsive: true, maintainAspectRatio: false,
+            animation: { duration: instant ? 0 : 700, easing: 'easeOutQuart' },
+            plugins: {
+              legend: { display: false },
+              tooltip: {
+                callbacks: {
+                  title: context => advanceProgress[context[0].dataIndex].item.name,
+                  label: context => {
+                    const record = advanceProgress[context.dataIndex];
+                    const stage = record.count === 2
+                      ? 'Full advance (1st + 2nd)'
+                      : Number(record.item.adv1st) > 0 ? '1st advance' : '2nd advance';
+                    return ' ' + stage + ' · ' + formatCurrency(record.totalPaid);
+                  }
+                }
+              }
+            },
+            scales: {
+              x: {
+                grid: { display: false },
+                ticks: {
+                  autoSkip: false,
+                  minRotation: compact ? 90 : 45,
+                  maxRotation: compact ? 90 : 55,
+                  color: '#cbd5e1',
+                  font: { size: compact ? 8 : 9, weight: '600' },
+                  padding: 5
+                }
+              },
+              y: {
+                min: 0, max: 1,
+                grid: { color: 'rgba(255,255,255,0.06)' },
+                ticks: {
+                  stepSize: 0.5,
+                  autoSkip: false,
+                  color: context => {
+                    const value = Number(context.tick && context.tick.value);
+                    if (value === 0) return '#fb7185';
+                    if (value === 0.5) return '#f5b942';
+                    return '#34d399';
+                  },
+                  font: { size: compact ? 8 : 10, weight: '700' },
+                  callback: value => {
+                    const progress = Number(value);
+                    if (progress === 0) return 'No Advance';
+                    if (progress === 0.5) return '1st Advance';
+                    if (progress === 1) return 'Full Advance';
+                    return '';
+                  }
+                }
+              }
+            }
+          }
+        });
+      }
+
+      // Auto-pick a pie-slice color from the investment description (keywords).
+      // Same description always keeps the same color; unmatched words get a stable
+      // fallback color from a palette via a small hash of the description.
+      function investmentColorForDesc(desc) {
+        const d = String(desc || '').toLowerCase();
+        const rules = [
+          { keywords: ['bkash', 'bkash'], color: '#ef4444' },          // red
+          { keywords: ['vegetable', 'veg', 'shak', 'sabji'], color: '#22c55e' },  // green
+          { keywords: ['onion', 'piaz', 'piaj', 'peyaj'], color: '#f87171' },     // reddish
+          { keywords: ['korbani', 'qurbani', 'goat', 'goats', 'cow', 'ox'], color: '#a16207' }, // amber/brown
+          { keywords: ['fish', 'mach'], color: '#3b82f6' },                     // blue
+          { keywords: ['fruit', 'apple', 'mango', 'banana'], color: '#a855f7' }, // purple
+          { keywords: ['medicine', 'dawa', 'health', 'hospital'], color: '#6366f1' }, // indigo
+          { keywords: ['rice', 'chal', 'atta', 'flour'], color: '#eab308' },    // yellow
+          { keywords: ['oil', 'tel'], color: '#f59e0b' },                       // orange
+          { keywords: ['milk', 'dairy', 'gai'], color: '#ec4899' },             // pink
+          { keywords: ['spice', 'masala', 'salt'], color: '#14b8a6' },          // teal
+          { keywords: ['electronics', 'mobile', 'phone'], color: '#0f172a' }    // dark slate
+        ];
+        for (const rule of rules) {
+          if (rule.keywords.some(k => d.includes(k))) return rule.color;
+        }
+        const fallback = ['#18b78d', '#f5b942', '#60a5fa', '#c084fc', '#fb7185', '#22d3ee', '#a3e635', '#f472b6', '#fbbf24', '#818cf8'];
+        let hash = 0;
+        for (let i = 0; i < d.length; i++) {
+          hash = ((hash << 5) - hash + d.charCodeAt(i)) | 0;
+        }
+        return fallback[Math.abs(hash) % fallback.length];
+      }
+
+      function renderInvestmentChart(ventures, instant) {
+        const canvas = document.getElementById('investmentPieChart');
+        if (investmentChartInstance) { investmentChartInstance.destroy(); investmentChartInstance = null; }
+        if (!canvas) return;
+        const running = (ventures || []).filter(item => String(item.status || '').toLowerCase() === 'running' && Number(item.principal) > 0);
+        const total = running.reduce((sum, item) => sum + Number(item.principal || 0), 0);
+        const projected = running.reduce((sum, item) => sum + Number(item.projectedProfit || 0), 0);
+        invCenterTotal = total;
+        const center = document.getElementById('invCenterValue');
+        const roi = document.getElementById('invRoi');
+        if (center) center.textContent = formatCurrency(total);
+        if (roi) roi.textContent = total ? 'ROI ' + displayPercent(projected / total) : 'ROI —';
+        const overlay = document.querySelector('.inv-center');
+        if (overlay) overlay.style.display = 'none';
+        if (!running.length) { showAccountChartEmpty(canvas, 'No running investments are listed in the sheet.'); return; }
+        if (typeof Chart === 'undefined') { showAccountChartEmpty(canvas, 'Chart library is unavailable. Reload the page to try again.'); return; }
+        prepareAccountChart(canvas);
+        const pieColors = running.map(item => investmentColorForDesc(item.desc));
+        investmentChartInstance = new Chart(canvas.getContext('2d'), {
+          type: 'doughnut',
+          data: { labels: running.map(item => item.desc + ' · ' + displayPercent(item.roi)), datasets: [{ data: running.map(item => item.principal), backgroundColor: pieColors, borderColor: '#111827', borderWidth: 3, hoverOffset: 7 }] },
+          options: {
+            responsive: true, maintainAspectRatio: false, cutout: '68%',
+            animation: { duration: instant ? 0 : 800, easing: 'easeOutQuart' },
+            plugins: {
+              legend: { position: 'bottom', labels: { usePointStyle: true, pointStyle: 'circle', padding: 14, color: '#cbd5e1', font: { size: 10, weight: '600' } } },
+              tooltip: { callbacks: { label: context => ' ' + context.label + ': ' + formatCurrency(context.raw) } }
+            }
+          },
+          plugins: [invCenterPlugin]
+        });
+      }
+
+      function renderProfitChart(profitEvents, ventures, instant) {
+        const canvas = document.getElementById('profitChart');
+        if (profitChartInstance) { profitChartInstance.destroy(); profitChartInstance = null; }
+        if (!canvas) return;
+        const monthly = {};
+        (profitEvents || []).forEach(event => {
+          const date = parseSheetDate(event.date);
+          if (!date) return;
+          const key = date.getFullYear() + '-' + String(date.getMonth() + 1).padStart(2, '0');
+          if (!monthly[key]) monthly[key] = { year: date.getFullYear(), month: date.getMonth(), amount: 0 };
+          monthly[key].amount += Number(event.profit) || 0;
+        });
+        const periods = Object.keys(monthly).sort();
+        if (!periods.length) { showAccountChartEmpty(canvas, 'No dated profit records are available in the sheet.'); return; }
+        if (typeof Chart === 'undefined') { showAccountChartEmpty(canvas, 'Chart library is unavailable. Reload the page to try again.'); return; }
+        prepareAccountChart(canvas);
+        let runningTotal = 0;
+        const values = periods.map(key => { runningTotal += monthly[key].amount; return runningTotal; });
+        const labels = periods.map(key => new Date(monthly[key].year, monthly[key].month, 1).toLocaleDateString('en', { month: 'short', year: '2-digit' }));
+        const context = canvas.getContext('2d');
+        const gradient = context.createLinearGradient(0, 0, 0, 260);
+        gradient.addColorStop(0, 'rgba(183,255,114,0.35)');
+        gradient.addColorStop(1, 'rgba(183,255,114,0.02)');
+        profitChartInstance = new Chart(context, {
+          type: 'line',
+          data: { labels: labels, datasets: [{ label: 'Cumulative net profit', data: values, borderColor: '#b7ff72', backgroundColor: gradient, fill: true, tension: 0.32, borderWidth: 3, pointRadius: 4, pointHoverRadius: 6, pointBackgroundColor: '#b7ff72', pointBorderColor: '#0f172a', pointBorderWidth: 2 }] },
+          options: {
+            responsive: true, maintainAspectRatio: false,
+            animation: { duration: instant ? 0 : 750, easing: 'easeOutQuart' },
+            plugins: { legend: { display: false }, tooltip: { callbacks: { label: context => ' Net profit to date: ' + formatCurrency(context.raw) } } },
+            scales: {
+              x: { grid: { display: false }, ticks: { color: '#94a3b8', maxRotation: 0, autoSkip: true } },
+              y: { beginAtZero: true, grid: { color: 'rgba(255,255,255,0.06)' }, ticks: { color: '#94a3b8', callback: value => formatCurrency(value) } }
+            }
+          }
+        });
+      }
+
+      function renderInvestmentPortfolioChart(ventures, instant) {
+        const canvas = document.getElementById('investmentPortfolioChart');
+        if (investmentPortfolioChartInstance) { investmentPortfolioChartInstance.destroy(); investmentPortfolioChartInstance = null; }
+        if (!canvas) return;
+        // Group ventures by sector/type so each sector shows as ONE bar (e.g. BKSH, Vegetable, Korbani Goats)
+        const bySector = {};
+        (ventures || []).filter(v => v && Number(v.principal) > 0).forEach(item => {
+          const key = String(item.desc || 'Untitled').trim() || 'Untitled';
+          if (!bySector[key]) {
+            bySector[key] = { name: key, principal: 0, ventures: [], startDate: null, endDate: null, totalDays: 0, statuses: [], dailyProfit: 0, realizedProfit: 0, projectedProfit: 0, totalProfit: 0 };
+          }
+          const s = bySector[key];
+          s.principal += Number(item.principal) || 0;
+          s.ventures.push(item);
+          s.dailyProfit += Number(item.dailyProfit) || 0;
+          s.realizedProfit += Number(item.realizedProfit) || 0;
+          s.projectedProfit += Number(item.projectedProfit) || 0;
+          s.totalProfit += Number(item.totalProfit) || 0;
+          const sd = parseSheetDate(item.startDate);
+          const ed = parseSheetDate(item.endDate);
+          if (sd && (!s.startDate || sd < s.startDate)) s.startDate = sd;
+          if (ed && (!s.endDate || ed > s.endDate)) s.endDate = ed;
+          s.totalDays += Number(item.days) || 0;
+          if (item.status && !s.statuses.includes(String(item.status))) s.statuses.push(String(item.status));
+        });
+        const sectors = Object.values(bySector).sort((a, b) => b.principal - a.principal);
+        const box = canvas.closest('.chart-box');
+        if (box) box.style.height = Math.max(280, sectors.length * 44 + 90) + 'px';
+        if (!sectors.length) { showAccountChartEmpty(canvas, 'No investments are listed in the sheet.'); return; }
+        if (typeof Chart === 'undefined') { showAccountChartEmpty(canvas, 'Chart library is unavailable. Reload the page to try again.'); return; }
+        prepareAccountChart(canvas);
+        const context = canvas.getContext('2d');
+        const palette = ['#18b78d', '#f5b942', '#60a5fa', '#c084fc', '#fb7185', '#22d3ee', '#a3e635', '#f472b6'];
+        const fmtDate = (d) => {
+          if (!d) return '—';
+          if (!(d instanceof Date)) d = parseSheetDate(d);
+          return d ? d.toLocaleDateString('en-GB') : '—';
+        };
+        investmentPortfolioChartInstance = new Chart(context, {
+          type: 'bar',
+          data: {
+            labels: sectors.map(s => s.name),
+            datasets: [{
+              label: 'Principal invested by sector',
+              data: sectors.map(s => s.principal),
+              backgroundColor: sectors.map((_, i) => palette[i % palette.length]),
+              borderColor: '#111827',
+              borderWidth: 1,
+              borderRadius: 6,
+              maxBarThickness: 24
+            }]
+          },
+          options: {
+            responsive: true, maintainAspectRatio: false,
+            animation: { duration: instant ? 0 : 700, easing: 'easeOutQuart' },
+            plugins: {
+              legend: { display: false },
+              tooltip: {
+                callbacks: {
+                  title: items => sectors[items[0].dataIndex].name + ' sector',
+                  label: context => {
+                    const s = sectors[context.dataIndex];
+                    const roi = s.principal ? (s.totalProfit / s.principal * 100).toFixed(1) + '%' : '—';
+                    const lines = [
+                      'Total principal: ' + formatCurrency(s.principal),
+                      'Ventures: ' + s.ventures.length + '  ·  ROI: ' + roi,
+                      'Daily profit: ' + formatCurrency(s.dailyProfit) + '  ·  Realized: ' + formatCurrency(s.realizedProfit),
+                      'Projected: ' + formatCurrency(s.projectedProfit) + '  ·  Total profit: ' + formatCurrency(s.totalProfit),
+                      'Started: ' + fmtDate(s.startDate) + '  ·  End: ' + fmtDate(s.endDate) + '  ·  Days: ' + (s.totalDays || '—'),
+                      'Statuses: ' + (s.statuses.length ? s.statuses.join(', ') : '—')
+                    ];
+                    if (s.ventures.length > 1) {
+                      lines.push('Ventures: ' + s.ventures.map(v => (v.desc || '—') + ' ' + formatCurrency(v.principal)).join('; '));
+                    }
+                    return lines;
+                  }
+                }
+              }
+            },
+            scales: {
+              x: { grid: { display: false }, ticks: { color: '#94a3b8', font: { size: 10, weight: '600' }, maxRotation: 45, minRotation: 45 } },
+              y: { beginAtZero: true, grid: { color: 'rgba(255,255,255,0.06)' }, ticks: { color: '#94a3b8', callback: value => formatCurrency(value) } }
+            }
+          }
+        });
+      }
+
+      function populateInvestmentDetailsTable(ventures) {
+        const tbody = document.getElementById('investmentDetailsTable');
+        if (!tbody) return;
+        const list = (ventures || []).filter(v => v && v.desc);
+        tbody.innerHTML = '';
+        if (!list.length) {
+          tbody.innerHTML = '<tr><td colspan="11" class="investment-details-empty">No investment records are available in the sheet.</td></tr>';
+          return;
+        }
+        const statusClass = (status) => {
+          const s = String(status || '').trim().toLowerCase();
+          if (/running|active/.test(s)) return 'inv-status-running';
+          if (/completed|closed|matured|finished|paid/.test(s)) return 'inv-status-completed';
+          if (/pending|awaiting/.test(s)) return 'inv-status-pending';
+          return '';
+        };
+        list.forEach(item => {
+          const tr = document.createElement('tr');
+          tr.innerHTML =
+            '<td><strong>' + escapeHtml(item.desc || '—') + '</strong></td>' +
+            '<td data-align="right">' + escapeHtml(item.startDate || '—') + '</td>' +
+            '<td data-align="right">' + escapeHtml(item.endDate || '—') + '</td>' +
+            '<td data-align="right">' + (item.days || '—') + '</td>' +
+            '<td><span class="inv-status ' + statusClass(item.status) + '">' + escapeHtml(item.status || '—') + '</span></td>' +
+            '<td data-align="right">' + formatCurrency(item.principal) + '</td>' +
+            '<td data-align="right">' + formatCurrency(item.dailyProfit) + '</td>' +
+            '<td data-align="right">' + formatCurrency(item.realizedProfit) + '</td>' +
+            '<td data-align="right">' + formatCurrency(item.projectedProfit) + '</td>' +
+            '<td data-align="right">' + formatCurrency(item.totalProfit) + '</td>' +
+            '<td data-align="right">' + escapeHtml(item.roi || '—') + '</td>';
+          tbody.appendChild(tr);
+        });
+      }
+
+      function populateMemberStatusTable(memberStatus) {
+        const tbody = document.getElementById('memberStatusTable');
+        const totalsRow = document.getElementById('memberStatusTotals');
+        const search = document.getElementById('accMemberSearch');
+        const filter = document.getElementById('accMemberFilterSelect');
+        if (!tbody) return;
+        if (search) {
+          search.oninput = () => {
+            memberSearchQuery = search.value.trim().toLowerCase();
+            drawTable();
+          };
+        }
+        if (filter) {
+          filter.onchange = () => {
+            memberStatusFilter = filter.value;
+            drawTable();
+          };
+        }
+        function drawTable() {
+          tbody.innerHTML = '';
+          const amountFields = ['monthlyDeposits', 'advances', 'profitShare', 'contributedCapital', 'totalEquity'];
+          const rows = (memberStatus || []).map(member => ({
+            member,
+            expected: Math.max(0, Number(member.expectedInstallments) || 0),
+            paid: Math.max(0, Number(member.paidInstallments) || 0),
+            unpaid: Math.max(0, Number(member.dueInstallments) || 0),
+            amounts: amountFields.reduce((values, field) => {
+              const value = Number(member[field]);
+              values[field] = Number.isFinite(value) ? value : 0;
+              return values;
+            }, {})
+          })).filter(({ member, unpaid }) => {
+            const query = memberSearchQuery;
+            if (query && !(String(member.name || '').toLowerCase().includes(query) || String(member.id || '').toLowerCase().includes(query))) return false;
+            if (memberStatusFilter === 'paid' && unpaid > 0) return false;
+            if (memberStatusFilter === 'unpaid' && unpaid <= 0) return false;
+            return true;
+          }).sort((a, b) => (b.unpaid - a.unpaid) || String(a.member.name || '').localeCompare(String(b.member.name || '')));
+          if (!rows.length) {
+            tbody.innerHTML = '<tr><td colspan="11" class="acc-table-empty">No matching members found.</td></tr>';
+            if (totalsRow) totalsRow.innerHTML = '';
+            return;
+          }
+          const totals = { monthlyDeposits: 0, advances: 0, profitShare: 0, contributedCapital: 0, totalEquity: 0 };
+          rows.forEach(({ member, expected, paid, unpaid, amounts }) => {
+            const percent = expected ? Math.min(100, Math.round(paid / expected * 100)) : 0;
+            const isPaid = unpaid === 0;
+            amountFields.forEach(field => { totals[field] += amounts[field]; });
+            const profitClass = amounts.profitShare < 0 ? 'is-negative' : '';
+            const row = document.createElement('tr');
+            row.innerHTML =
+              '<td data-label="Member Name"><div class="acc-member-name"><span class="acc-member-id">' + escapeHtml(member.id || '—') + '</span><span>' + escapeHtml(member.name) + '</span></div></td>' +
+              '<td data-label="Status"><span class="acc-member-status ' + (isPaid ? 'is-paid' : 'is-unpaid') + '">' + (isPaid ? 'Paid' : 'Unpaid') + '</span></td>' +
+              '<td data-label="Expected months" class="acc-table-number">' + expected.toLocaleString('en-US') + '</td>' +
+              '<td data-label="Paid progress"><div class="acc-paid-progress"><div class="acc-paid-progress-label"><span>' + paid.toLocaleString('en-US') + ' / ' + expected.toLocaleString('en-US') + ' months</span><strong>' + percent + '%</strong></div><div class="acc-paid-track" role="progressbar" aria-label="' + escapeHtml(member.name) + ' paid months" aria-valuemin="0" aria-valuemax="100" aria-valuenow="' + percent + '"><span style="width:' + percent + '%"></span></div></div></td>' +
+              '<td data-label="Unpaid months" class="acc-table-number">' + unpaid.toLocaleString('en-US') + '</td>' +
+              '<td data-label="Paid months" class="acc-table-number acc-total-paid">' + paid.toLocaleString('en-US') + '</td>' +
+              '<td data-label="Total paid" class="acc-table-number acc-capital-paid">' + formatCurrency(amounts.monthlyDeposits) + '</td>' +
+              '<td data-label="Total advanced" class="acc-table-number">' + formatCurrency(amounts.advances) + '</td>' +
+              '<td data-label="Profit share" class="acc-table-number acc-capital-profit ' + profitClass + '">' + formatCurrency(amounts.profitShare) + '</td>' +
+              '<td data-label="Contributed capital" class="acc-table-number">' + formatCurrency(amounts.contributedCapital) + '</td>' +
+              '<td data-label="Total equity" class="acc-table-number acc-capital-equity">' + formatCurrency(amounts.totalEquity) + '</td>';
+            tbody.appendChild(row);
+          });
+          if (totalsRow) {
+            const totalProfitClass = totals.profitShare < 0 ? 'is-negative' : '';
+            totalsRow.innerHTML =
+              '<tr><th scope="row" colspan="6">Visible Members Total</th>' +
+              '<td data-label="Total paid" class="acc-table-number acc-capital-paid">' + formatCurrency(totals.monthlyDeposits) + '</td>' +
+              '<td data-label="Total advanced" class="acc-table-number">' + formatCurrency(totals.advances) + '</td>' +
+              '<td data-label="Profit share" class="acc-table-number acc-capital-profit ' + totalProfitClass + '">' + formatCurrency(totals.profitShare) + '</td>' +
+              '<td data-label="Contributed capital" class="acc-table-number">' + formatCurrency(totals.contributedCapital) + '</td>' +
+              '<td data-label="Total equity" class="acc-table-number acc-capital-equity">' + formatCurrency(totals.totalEquity) + '</td></tr>';
+          }
+        }
+        drawTable();
+      }
+
+      function renderUnpaidBalanceChart(memberStatus, instant) {
+        const canvas = document.getElementById('unpaidBalanceChart');
+        if (unpaidBalanceChartInstance) { unpaidBalanceChartInstance.destroy(); unpaidBalanceChartInstance = null; }
+        if (!canvas) return;
+        const dueMembers = (memberStatus || []).filter(member => Number(member.totalDue) > 0).sort((a, b) => b.totalDue - a.totalDue);
+        const box = canvas.closest('.chart-box');
+        if (box) box.style.height = Math.max(250, dueMembers.length * 31 + 76) + 'px';
+        if (!dueMembers.length) { showAccountChartEmpty(canvas, 'All recorded member balances are up to date.'); return; }
+        if (typeof Chart === 'undefined') { showAccountChartEmpty(canvas, 'Chart library is unavailable. Reload the page to try again.'); return; }
+        prepareAccountChart(canvas);
+        const context = canvas.getContext('2d');
+        const gradient = context.createLinearGradient(0, 0, 320, 0);
+        gradient.addColorStop(0, '#fb7185');
+        gradient.addColorStop(1, '#e11d48');
+        unpaidBalanceChartInstance = new Chart(context, {
+          type: 'bar',
+          data: { labels: dueMembers.map(member => member.name), datasets: [{ label: 'Outstanding balance', data: dueMembers.map(member => member.totalDue), backgroundColor: gradient, borderRadius: 5, maxBarThickness: 18 }] },
+          options: {
+            indexAxis: 'y', responsive: true, maintainAspectRatio: false,
+            animation: { duration: instant ? 0 : 700, easing: 'easeOutQuart' },
+            plugins: {
+              legend: { display: false },
+              tooltip: { callbacks: { label: context => ' Balance due: ' + formatCurrency(context.raw) + ' · ' + dueMembers[context.dataIndex].dueInstallments + ' unpaid installments' } }
+            },
+            scales: {
+              x: { beginAtZero: true, grid: { color: 'rgba(255,255,255,0.06)' }, ticks: { color: '#94a3b8', callback: value => formatCurrency(value) } },
+              y: { grid: { display: false }, ticks: { color: '#e2e8f0', font: { size: 10, weight: '600' } } }
+            }
+          }
+        });
+      }
+
+      // Initial Boot: Read Cache then Sync
+      (function boot() {
         const saved = readCache();
         if (saved && saved.data) {
           cachedData = saved.data;
-          lastRenderedFingerprint = dataFingerprint(saved.data);
           hasInitialData = true;
-          renderDashboard(saved.data, true); // instant — the page is usually hidden at boot
+          lastRenderedFingerprint = dataFingerprint(saved.data);
+          renderDashboard(saved.data, true);
           updateFreshness('cached', saved.savedAt);
         }
-        fetchDashboardData(); // background refresh brings any new sheet edits in
+        fetchDashboardData();
       })();
 
-      // Auto-refresh ONLY while the Accounts page is on screen AND the tab is visible —
-      // the old global 30s timer hammered Google Apps Script even in background tabs.
+      // Auto-refresh interval (30s only when active and visible)
       setInterval(() => {
         const page = document.getElementById('page-accounts');
         if (page && page.classList.contains('active') && document.visibilityState === 'visible') {
@@ -1839,15 +1820,15 @@ function toggleProfile(button) {
         }
       }, 30000);
 
-      // Returning to the tab: refresh the dashboard if the last live load is stale.
-      // The fetchInFlight guard in fetchDashboardData() prevents duplicate requests.
       document.addEventListener('visibilitychange', () => {
         if (document.visibilityState !== 'visible') return;
         const page = document.getElementById('page-accounts');
         if (!page || !page.classList.contains('active')) return;
         if (Date.now() - lastSuccessAt > 15000) fetchDashboardData();
       });
+
     })();
+
 
     // ============================================================
     // RESTORE LAST-VISITED PAGE AFTER REFRESH

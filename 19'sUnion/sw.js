@@ -10,8 +10,20 @@
  * v9 fixes desktop Member Status table column widths.
  * v10 shows unpaid-month counts in the table.
  * v11 updates the owner/member access interface and auth flow.
- * v12 removes member-specific passwords; profile details are owner-only. */
-const CACHE_NAME = 'union-site-v12';
+ * v12 removes member-specific passwords; profile details are owner-only.
+ * v13 syncs the Accounts charts and member table to the live sheet.
+ * v14 adds the member-level payment status chart and confirmation toast.
+ * v15 allows the dashboard to load its live Google Sheets data under CSP.
+ * v16 keeps the six KPI card layouts consistent on mobile screens.
+ * v17 shows only paid members in a compact, responsive contribution chart.
+ * v18 recalculates the chart height when the viewport changes.
+ * v19 keeps every member on the axis with outlined bars for paid members.
+ * v20 adds a palette-matched gradient to paid bar outlines.
+ * v21 shows all advance members as vertical half/full progress bars.
+ * v22 reflows Member Status rows into responsive month-count cards on mobile.
+ * v23 adds each member's paid, advance, profit-share and capital summary.
+ * v24 combines payment status and member capital into one table. */
+const CACHE_NAME = 'union-site-v24';
 
 const PRECACHE_URLS = ['./', './Index.html', './css/tailwind.css', './css/styles.css', './js/sw-register.js', './js/chart-theme.js', './js/clipboard.js', './js/main.js', './manifest.webmanifest'];
 

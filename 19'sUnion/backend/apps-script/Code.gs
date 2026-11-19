@@ -47,7 +47,7 @@
  *   Every response: { ok:true, ... } or { ok:false, error:"..." }
  ********************************************************************/
 
-var SPREADSHEET_ID = '14sStv62NQfcCTBySZDD9Wx5g1LQLXZJhC4VGF8uRVcU';
+var SPREADSHEET_ID = '1uQT3TkLwCRLCihe7pmdxWu-dwf0L9LfMDSOnhM5Yt-c';
 
 // Member PII is kept in a separate, restricted workbook. Financial tabs
 // continue to use SPREADSHEET_ID above.
@@ -74,7 +74,8 @@ var TAB_MAP = [
   ['Investment',    'Investment'],
   ['NetProfit',     'NetProfit'],
   ['MemberStatus',  'MemberStatus'],
-  ['Payments',      'Payments']
+  ['Payments',      'Payments'],
+  ['CashLedger',    'CashLedger']
 ];
 
 // ===== OWNER CONFIGURATION =====
@@ -298,18 +299,13 @@ function readMemberTable_() {
   return { sheet: sheet, headers: headers, rows: rows, idIdx: idIdx, nameIdx: nameIdx };
 }
 
-/** Public directory: photo, name and member ID only. */
+/** Public directory: ALL member fields, no authentication required. */
 function memberDirectory_() {
   var table = readMemberTable_();
-  var photoIdx = findColumnLoose_(table.headers, ['Photos', 'Photo', 'Photo URL']);
   var members = [];
   table.rows.forEach(function (row) {
-    var id = String(row[table.idIdx] || '').trim();
-    var name = String(row[table.nameIdx] || '').trim();
-    if (!id || !name) return;
-    var entry = { member_id: id, name: name };
-    if (photoIdx >= 0) entry.photo = serialize_(row[photoIdx]);
-    members.push(entry);
+    if (!String(row[table.idIdx] || '').trim()) return;
+    members.push(memberObjectFromRow_(table.headers, row));
   });
   return { ok: true, members: members };
 }
