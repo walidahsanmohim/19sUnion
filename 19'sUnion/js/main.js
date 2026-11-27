@@ -175,6 +175,10 @@ const finishTransition = () => {
         if (pageId === 'accounts' && typeof window.refreshAccountsCharts === 'function') {
           setTimeout(() => window.refreshAccountsCharts(), 80);
         }
+        // Fetch live sheet data when accounts page becomes visible so edits show immediately
+        if (pageId === 'accounts' && typeof window.fetchAccountsDashboard === 'function') {
+          setTimeout(() => window.fetchAccountsDashboard(), 100);
+        }
 
         };
 
@@ -414,20 +418,15 @@ card.innerHTML = `
         const data = await res.json();
         if (!data || !data.ok || !Array.isArray(data.members) || !data.members.length) return;
 
-        // Normalise: keep all member fields returned by the backend (no auth gate).
+        // Defense in depth: the public site accepts only directory-safe fields.
+        // Phone, email, NID, nominee, parent names, and address must never be
+        // copied into the browser from a public member endpoint.
         const list = data.members
           .filter(m => m && m.member_id && m.name)
           .map(m => ({
             member_id: String(m.member_id),
             name: String(m.name),
-            photo: m.photo || '',
-            phone: m.phone || '',
-            email: m.email || '',
-            Father: m.Father || '',
-            Mother: m.Mother || '',
-            NidBirth_No: m.NidBirth_No || '',
-            nominee: m.nominee || '',
-            address: m.address || ''
+            photo: m.photo || ''
           }));
         if (!list.length) return;
 
@@ -468,16 +467,22 @@ function toggleProfile(button) {
 })();
 
 // ============================================================
-    // 3. ACCOUNTS DASHBOARD — LIVE DATA FROM GOOGLE SHEETS API
+    // 3. ACCOUNTS DASHBOARD — LIVE DATA FROM GOOGLE SHEETS
     // ============================================================
     (function initAccounts() {
       // Only proceed if the accounts page element exists
       if (!document.getElementById('page-accounts')) return;
 
-      const SPREADSHEET_ID = "1uQT3TkLwCRLCihe7pmdxWu-dwf0L9LfMDSOnhM5Yt-c";
       const MONTHLY_CONTRIBUTION_BDT = 1500;
-      const CACHE_KEY = "unionAccountsCache_v3";
-      const CACHE_MAX_AGE = 10 * 60 * 1000; // 10 minutes cache
+      // Set this after deploying backend/apps-script/Code.gs as a Web App.
+      // Do not add a secret token here: browser code is public by design.
+      const SCRIPT_API_URL = "https://script.google.com/macros/s/AKfycbzwXj_ai77RjPL-0Vf92U4XqaTF6sGLHvKGaut3fflxCpwdz3Anm7nPDx6s1_eUr9OU3A/exec";
+      // Bump the key when the reporting workbook or row contract changes so
+      // an old dashboard snapshot can never mask the new sheet on boot.
+      // Start a new cache namespace after removing direct public Sheet reads.
+      // Old snapshots are intentionally ignored by the secured dashboard.
+      const CACHE_KEY = "unionAccountsCache_secure_v1";
+      const CACHE_MAX_AGE = 30 * 1000; // 30 seconds — keeps data live; cache only as offline fallback
 
       // Chart.js instances
       let currentStatusChartInstance = null;
@@ -489,6 +494,10 @@ function toggleProfile(button) {
       let paidTickerTimer = null;
       let paidToastTimer = null;
       let paidToastHideTimer = null;
+      // Auto-sync timers
+      let autoSyncTimer = null;
+      const AUTO_SYNC_INTERVAL = 30 * 1000; // 30 seconds when visible on Accounts page
+      const BACKGROUND_SYNC_INTERVAL = 5 * 60 * 1000; // 5 minutes when tab hidden
 
       // Global state
       let cachedData = null;
@@ -498,9 +507,7 @@ function toggleProfile(button) {
       let lastRenderedFingerprint = "";
 
       // Active filters
-      let novActiveFilter = "all";
-      let ventureActiveTab = "running";
-      let ledgerActiveCategory = "all";
+      let ledgerActiveFilter = "all";
       let memberSearchQuery = "";
       let memberStatusFilter = "all";
 
@@ -520,7 +527,7 @@ function toggleProfile(button) {
       function parseAmount(v) {
         if (v === null || v === undefined || v === '') return 0;
         if (typeof v === 'number') return isNaN(v) ? 0 : v;
-        const cleaned = String(v).replace(/[৳,,\s\(\)]/g, '');
+        const cleaned = String(v).replace(/[৳,\s()]/g, '');
         const n = parseFloat(cleaned);
         return isNaN(n) ? 0 : n;
       }
@@ -583,70 +590,89 @@ function toggleProfile(button) {
         requestAnimationFrame(step);
       }
 
-      // --- JSONP Google Sheets GVIZ Loader ---
-      function fetchGvizTab(tabName) {
-        return new Promise((resolve, reject) => {
-          const cbName = 'gviz_cb_' + Math.random().toString(36).slice(2);
-          const script = document.createElement('script');
-          const timeout = setTimeout(() => {
-            cleanup();
-            reject(new Error('Timeout loading ' + tabName));
-          }, 12000);
-
-          function cleanup() {
-            clearTimeout(timeout);
-            delete window[cbName];
-            if (script.parentNode) script.parentNode.removeChild(script);
-          }
-
-          window[cbName] = function(resp) {
-            cleanup();
-            if (resp && resp.table) {
-              const table = resp.table;
-              const cols = (table.cols || []).map(c => (c && (c.label || c.id)) || '');
-              const rows = (table.rows || []).map(r => (r && r.c || []).map(cell => (cell ? (cell.f !== undefined ? cell.f : cell.v) : '')));
-              resolve({ cols, rows });
-            } else {
-              reject(new Error('Empty table in ' + tabName));
-            }
-          };
-
-          script.onerror = function() {
-            cleanup();
-            reject(new Error('Script error loading ' + tabName));
-          };
-
-          script.src = `https://docs.google.com/spreadsheets/d/${SPREADSHEET_ID}/gviz/tq?tqx=responseHandler:${cbName}&sheet=${encodeURIComponent(tabName)}&_=${Date.now()}`;
-          document.head.appendChild(script);
+      // --- Apps Script JSON converter (handles both GVIZ-like and array-of-objects responses) ---
+      function toGvizTable(value) {
+        if (!value) return null;
+        if (Array.isArray(value.cols) && Array.isArray(value.rows)) return value;
+        if (!Array.isArray(value) || value.length === 0) return null;
+        const headers = [];
+        const seen = new Set();
+        value.forEach(function (row) {
+          Object.keys(row).forEach(function (k) {
+            if (!seen.has(k)) { seen.add(k); headers.push(k); }
+          });
         });
+        const gvizRows = value.map(function (obj) {
+          return headers.map(function (h) {
+            const v = obj[h];
+            return v !== undefined && v !== null ? v : '';
+          });
+        });
+        return { cols: headers.map(function (h) { return { label: h, id: h }; }), rows: gvizRows };
       }
 
-      // --- Fetch the six live tabs used by the Accounts dashboard ---
+      async function fetchFromAppsScript(tabNames) {
+        if (!/^https:\/\/script\.google\.com\/macros\/s\/AKfycb/i.test(SCRIPT_API_URL)) {
+          throw new Error('Secure accounting API is not configured. Deploy Code.gs and set SCRIPT_API_URL.');
+        }
+        const controller = new AbortController();
+        const timeoutId = setTimeout(() => controller.abort(), 15000);
+        try {
+          const url = SCRIPT_API_URL + (SCRIPT_API_URL.includes('?') ? '&' : '?') + '_t=' + Date.now();
+          // Simple GET with no custom Content-Type header avoids CORS preflight on Apps Script
+          const res = await fetch(url, { method: 'GET', cache: 'no-store', signal: controller.signal });
+          if (!res.ok) throw new Error('Server error (' + res.status + ')');
+          const sheetJson = await res.json();
+          if (sheetJson && sheetJson.ok === false) {
+            throw new Error(sheetJson.error || 'Sheet API returned an error');
+          }
+          const raw = {};
+          tabNames.forEach(function (name) {
+            raw[name] = toGvizTable(sheetJson[name]);
+          });
+          return raw;
+        } finally {
+          clearTimeout(timeoutId);
+        }
+      }
+
+      // --- Fetch all live tabs used by the Accounts dashboard ---
       async function fetchDashboardData() {
         if (fetchInFlight) return;
         fetchInFlight = true;
         const banner = document.getElementById('acc-status-banner');
-        const refreshButton = document.getElementById('acc-quick-refresh-btn');
-        if (refreshButton) {
-          refreshButton.classList.add('opacity-70', 'pointer-events-none');
-          const icon = refreshButton.querySelector('i');
+        const refreshButtons = [
+          document.getElementById('acc-quick-refresh-btn')
+        ].filter(Boolean);
+        refreshButtons.forEach(btn => {
+          btn.classList.add('opacity-70', 'pointer-events-none');
+          btn.disabled = true;
+          const icon = btn.querySelector('i');
           if (icon) icon.classList.add('fa-spin');
-        }
+        });
         try {
           if (banner) banner.style.display = 'none';
           const previousData = cachedData;
           const hadPreviousSnapshot = hasInitialData && !!previousData;
-          const tabNames = ['Summary', 'CurrentStatus', 'Advances', 'MemberStatus', 'Investment', 'NetProfit'];
-          const results = await Promise.all(tabNames.map(name => fetchGvizTab(name).catch(error => {
-            console.warn('Google Sheets tab failed: ' + name, error);
-            return null;
-          })));
-          const raw = {};
-          tabNames.forEach((name, index) => { raw[name] = results[index]; });
+          const tabNames = ['Summary', 'CurrentStatus', 'Advances', 'MemberStatus', 'Investment', 'NetProfit', 'CashLedger'];
+
+          // Secure path: the Apps Script endpoint returns only approved tabs
+          // and columns from the private source workbook.
+          let raw = await fetchFromAppsScript(tabNames);
+          const loadedCount = tabNames.filter(name => !!raw[name]).length;
+          if (loadedCount === 0) {
+            throw new Error('The secure Apps Script endpoint returned no approved tabs.');
+          }
+
           const missingTabs = tabNames.filter(name => !raw[name]);
-          if (missingTabs.length) throw new Error('Could not read live sheet tabs: ' + missingTabs.join(', '));
+          if (missingTabs.length) {
+            console.warn('Some sheet tabs could not load; rendering available tabs:', missingTabs.join(', '));
+          }
+
           const normalized = normalizeSheetData(raw);
-          if (!normalized.memberStatus.length || !normalized.currentStatus.length) throw new Error('The sheet returned incomplete member records.');
+          if (!normalized.memberStatus.length && !normalized.currentStatus.length && !Object.keys(normalized.summary.targets || {}).length) {
+            throw new Error('Live sheet returned no recognizable account records.');
+          }
           cachedData = normalized;
           writeCache(normalized);
           lastSuccessAt = Date.now();
@@ -664,22 +690,68 @@ function toggleProfile(button) {
           if (banner) {
             banner.style.display = 'flex';
             const message = document.getElementById('acc-status-msg');
-            if (message) message.textContent = cachedData ? 'Live sync failed. Showing saved records; retry when the connection is restored.' : 'Could not load the live sheet. Check the connection or spreadsheet permissions, then retry.';
+            if (message) {
+              message.textContent = error && /Secure accounting API is not configured/.test(error.message || '')
+                ? 'Secure accounting API is not configured yet. Deploy Code.gs and add its /exec URL to main.js.'
+                : cachedData
+                  ? 'Live sync failed. Showing saved records; retry when the connection is restored.'
+                  : 'Could not load the secure accounting API. Check the deployment URL and permissions, then retry.';
+            }
           }
         } finally {
           fetchInFlight = false;
           markAllChartsLoaded();
-          if (refreshButton) {
-            refreshButton.classList.remove('opacity-70', 'pointer-events-none');
-            const icon = refreshButton.querySelector('i');
+          refreshButtons.forEach(btn => {
+            btn.classList.remove('opacity-70', 'pointer-events-none');
+            btn.disabled = false;
+            const icon = btn.querySelector('i');
             if (icon) icon.classList.remove('fa-spin');
-          }
+          });
         }
       }
-      // --- Data Normalizer (From Direct Google Sheet GVIZ) ---
+      // --- Data normalizer (layout-aware for the supplied workbook) ---
+      // The workbook contains presentation rows above some tables (Summary,
+      // Investment, NetProfit and CashLedger). Parsing by the actual table
+      // headers keeps the dashboard correct when those sheets are reformatted.
+      function normalizeLabel(value) {
+        return String(value || '').toLowerCase().replace(/[^a-z0-9]+/g, '');
+      }
+
+      function rowsFor(raw, tabName) {
+        return raw[tabName] && Array.isArray(raw[tabName].rows) ? raw[tabName].rows : [];
+      }
+
+      function isNumericCell(value) {
+        if (typeof value === 'number') return Number.isFinite(value);
+        const text = String(value === null || value === undefined ? '' : value).trim();
+        return /^[-+]?\(?\s*৳?\s*[\d,]+(?:\.\d+)?\s*\)?%?$/.test(text);
+      }
+
+      function readMetric(rows, matcher) {
+        for (let rowIndex = 0; rowIndex < rows.length; rowIndex += 1) {
+          const row = rows[rowIndex] || [];
+          for (let columnIndex = 0; columnIndex < row.length; columnIndex += 1) {
+            if (!matcher.test(String(row[columnIndex] || '').trim())) continue;
+            const below = rows[rowIndex + 1] && rows[rowIndex + 1][columnIndex];
+            const right = row[columnIndex + 1];
+            if (isNumericCell(below)) return parseAmount(below);
+            if (isNumericCell(right)) return parseAmount(right);
+          }
+        }
+        return null;
+      }
+
+      function findHeaderRow(rows, matcher) {
+        return rows.findIndex(row => matcher(row || []));
+      }
+
+      function textValue(value) {
+        return String(value === null || value === undefined ? '' : value).trim();
+      }
+
       function normalizeSheetData(raw) {
         const out = {
-          summary: {},
+          summary: { targets: {} },
           currentStatus: [],
           advances: [],
           memberStatus: [],
@@ -689,136 +761,112 @@ function toggleProfile(button) {
           payments: []
         };
 
-        // 1. Summary
-        const sRows = (raw.Summary && raw.Summary.rows) || [];
-        const kpiMap = {
-          'Total Amounts': 'totalAmount',
-          'Monthly Deposit': 'monthlyDeposit',
-          'Advances': 'advance',
-          'Profits': 'profit',
-          'Active Investment': 'activeInvestment',
-          'Remaining Cash': 'remainingCash'
+        const sRows = rowsFor(raw, 'Summary');
+        const summaryMetrics = {
+          totalAmount: readMetric(sRows, /total fund equity/i) ?? readMetric(sRows, /member equity/i) ?? 0,
+          remainingCash: readMetric(sRows, /liquid cash(?: or bank)?/i) ?? 0,
+          activeInvestment: readMetric(sRows, /active investment/i) ?? 0,
+          profit: readMetric(sRows, /net realized profit/i) ?? 0,
+          monthlyDeposit: readMetric(sRows, /current total|monthly deposit/i) ?? 0,
+          advance: 0
         };
-
-        out.summary.targets = {};
-        sRows.forEach(r => {
-          const desc = String(r[0] || '').trim();
-          const val = r[1];
-          if (kpiMap[desc]) {
-            out.summary.targets[kpiMap[desc]] = parseAmount(val);
-          }
-        });
-
-        // Summary metadata is completed from the live member and investment tabs below.
-        out.summary.fundEquity = out.summary.targets.totalAmount || 0;
-        out.summary.liquidCash = out.summary.targets.remainingCash || 0;
-        out.summary.activeCapital = out.summary.targets.activeInvestment || 0;
-        out.summary.contributedCapital = 0;
-        out.summary.realizedProfit = out.summary.targets.profit || 0;
+        out.summary.targets = summaryMetrics;
+        out.summary.fundEquity = summaryMetrics.totalAmount;
+        out.summary.liquidCash = summaryMetrics.remainingCash;
+        out.summary.activeCapital = summaryMetrics.activeInvestment;
+        out.summary.realizedProfit = summaryMetrics.profit;
         out.summary.portfolioRoi = '—';
         out.summary.projectedReturn = 0;
+        out.summary.contributedCapital = 0;
         out.summary.clearedCount = 0;
         out.summary.dueCount = 0;
         out.summary.totalMembers = 0;
         out.summary.avgEquity = 0;
 
-        // 2. CurrentStatus
-        const csRows = (raw.CurrentStatus && raw.CurrentStatus.rows) || [];
+        const csRows = rowsFor(raw, 'CurrentStatus');
         out.currentStatus = csRows.map(r => ({
-          month: String(r[0] || '').trim(),
-          name: String(r[1] || '').trim(),
-          status: String(r[2] || '').trim(),
+          month: textValue(r[0]),
+          name: textValue(r[1]),
+          status: textValue(r[2]),
           amount: parseAmount(r[3]),
-          date: String(r[4] || '').trim(),
-          year: String(r[5] || '').trim(),
-          id: String(r[6] || '').trim()
-        })).filter(m => m.name);
+          date: textValue(r[4]),
+          year: textValue(r[5]),
+          id: textValue(r[6])
+        })).filter(m => m.name && normalizeLabel(m.name) !== 'membername');
 
-        // 3. Advances
-        const advRows = (raw.Advances && raw.Advances.rows) || [];
-        out.advances = advRows.filter(r => r[0] && r[0] !== 'Total').map(r => ({
-          id: String(r[0] || '').trim(),
-          name: String(r[1] || '').trim(),
+        const advRows = rowsFor(raw, 'Advances');
+        out.advances = advRows.map(r => ({
+          id: textValue(r[0]),
+          name: textValue(r[1]),
           adv1st: parseAmount(r[2]),
           adv2nd: parseAmount(r[3]),
           total: parseAmount(r[4]),
-          quotaRemaining: Number(r[5]) || 0,
-          status: String(r[6] || '').trim()
-        })).filter(m => m.name);
+          quotaRemaining: parseAmount(r[5]),
+          status: textValue(r[6])
+        })).filter(m => m.id && m.name && normalizeLabel(m.id) !== 'memberid' && normalizeLabel(m.id) !== 'total');
 
-        // 4. MemberStatus
-        const msRows = (raw.MemberStatus && raw.MemberStatus.rows) || [];
-        out.memberStatus = msRows.filter(r => r[0] && r[0] !== 'Total' && r[0] !== 'Member ID').map(r => ({
-          id: String(r[0] || '').trim(),
-          name: String(r[1] || '').trim(),
-          expectedInstallments: Number(r[2]) || 0,
-          paidInstallments: Number(r[3]) || 0,
-          dueInstallments: Number(r[4]) || 0,
+        const msRows = rowsFor(raw, 'MemberStatus');
+        out.memberStatus = msRows.map(r => ({
+          id: textValue(r[0]),
+          name: textValue(r[1]),
+          expectedInstallments: parseAmount(r[2]),
+          paidInstallments: parseAmount(r[3]),
+          dueInstallments: parseAmount(r[4]),
           monthlyDeposits: parseAmount(r[5]),
           advances: parseAmount(r[6]),
           contributedCapital: parseAmount(r[7]),
           profitShare: parseAmount(r[8]),
           totalEquity: parseAmount(r[9]),
           totalDue: parseAmount(r[10])
-        })).filter(m => m.name);
+        })).filter(m => m.id && m.name && normalizeLabel(m.id) !== 'memberid' && normalizeLabel(m.id) !== 'total');
 
-        // 5. Investment (10 ventures)
-        const invRows = (raw.Investment && raw.Investment.rows) || [];
-        out.investment = invRows.filter(r => r[3] && !String(r[3]).includes('Ventures')).map(r => ({
-          startDate: String(r[0] || '').trim(),
-          endDate: String(r[1] || '').trim(),
-          days: Number(r[2]) || 0,
-          desc: String(r[3] || '').trim(),
+        const invRows = rowsFor(raw, 'Investment');
+        const invHeaderIndex = findHeaderRow(invRows, row =>
+          normalizeLabel(row[0]) === 'investmentdate' && normalizeLabel(row[3]) === 'investmentdescription'
+        );
+        const invDataRows = invHeaderIndex >= 0 ? invRows.slice(invHeaderIndex + 1) : invRows;
+        out.investment = invDataRows.map(r => ({
+          startDate: textValue(r[0]),
+          endDate: textValue(r[1]),
+          days: parseAmount(r[2]),
+          desc: textValue(r[3]),
           principal: parseAmount(r[4]),
           dailyProfit: parseAmount(r[5]),
           realizedProfit: parseAmount(r[6]),
-          status: String(r[7] || '').trim(),
+          status: textValue(r[7]),
           projectedProfit: parseAmount(r[8]),
           totalProfit: parseAmount(r[9]),
-          roi: String(r[10] || '').trim()
-        })).filter(v => v.desc);
+          roi: textValue(r[10])
+        })).filter(v => v.desc && v.principal > 0 && !/ventures|investmentdescription/i.test(v.desc));
 
-        // 6. CashLedger
-        const clRows = (raw.CashLedger && raw.CashLedger.rows) || [];
-        out.cashLedger = [];
-        clRows.forEach((r, idx) => {
-          if (r[0] && r[1] && !String(r[1]).includes('Reconciled Transactions') && !String(r[0]).includes('Ledger') && !String(r[1]).includes('Transaction Reference')) {
-            out.cashLedger.push({
-              date: String(r[0] || '').trim(),
-              desc: String(r[1] || '').trim(),
-              category: String(r[2] || 'General').trim(),
-              inflow: r[3] && r[3] !== '-' ? parseAmount(r[3]) : 0,
-              outflow: r[4] && r[4] !== '-' ? parseAmount(r[4]) : 0,
-              net: r[5] || '',
-              balance: parseAmount(r[6])
-            });
-          }
-        });
-        if (!out.cashLedger.length) {
-          out.cashLedger = [];
-        }
+        const ledgerRows = rowsFor(raw, 'CashLedger');
+        const ledgerHeaderIndex = findHeaderRow(ledgerRows, row =>
+          normalizeLabel(row[1]).includes('transactionreference')
+        );
+        const ledgerDataRows = ledgerHeaderIndex >= 0 ? ledgerRows.slice(ledgerHeaderIndex + 1) : [];
+        out.cashLedger = ledgerDataRows.map(r => ({
+          date: textValue(r[0]),
+          desc: textValue(r[1]),
+          category: textValue(r[2]) || 'General',
+          inflow: r[3] && r[3] !== '-' ? parseAmount(r[3]) : 0,
+          outflow: r[4] && r[4] !== '-' ? parseAmount(r[4]) : 0,
+          net: r[5] || '',
+          balance: parseAmount(r[6])
+        })).filter(row => row.date && row.desc);
 
-        // 7. NetProfit
-        const npRows = (raw.NetProfit && raw.NetProfit.rows) || [];
+        const npRows = rowsFor(raw, 'NetProfit');
+        const npHeaderIndex = findHeaderRow(npRows, row =>
+          (normalizeLabel(row[0]) === 'closingdate' || normalizeLabel(row[1]).includes('investmentdescription')) &&
+          normalizeLabel(row[4]).includes('expensedescription')
+        );
+        const npDataRows = npHeaderIndex >= 0 ? npRows.slice(npHeaderIndex + 1) : [];
         out.netProfit = [];
-        npRows.forEach((r, idx) => {
-          if (idx >= 3) {
-            if (r[0] && r[2]) {
-              out.netProfit.push({
-                date: r[0],
-                desc: r[1],
-                profit: parseAmount(r[2]),
-                isExpense: false
-              });
-            }
-            if (r[4] && r[5]) {
-              out.netProfit.push({
-                date: r[6] || '',
-                desc: r[4],
-                profit: -parseAmount(r[5]),
-                isExpense: true
-              });
-            }
+        npDataRows.forEach(r => {
+          if (r[0] && r[1] && isNumericCell(r[2])) {
+            out.netProfit.push({ date: r[0], desc: textValue(r[1]), profit: parseAmount(r[2]), isExpense: false });
+          }
+          if (r[4] && isNumericCell(r[5])) {
+            out.netProfit.push({ date: r[6] || '', desc: textValue(r[4]), profit: -parseAmount(r[5]), isExpense: true });
           }
         });
 
@@ -827,15 +875,20 @@ function toggleProfile(button) {
           .concat(out.memberStatus.map(member => member.dueInstallments > 0 ? member.totalDue / member.dueInstallments : 0))
           .filter(value => value > 0).sort((a, b) => a - b);
         out.summary.monthlyContribution = rates.length ? rates[Math.floor(rates.length / 2)] : MONTHLY_CONTRIBUTION_BDT;
+        out.summary.targets.monthlyDeposit = summaryMetrics.monthlyDeposit || out.currentStatus
+          .filter(item => getCurrentPaymentBucket(item, out.summary.monthlyContribution) === 'Paid')
+          .reduce((sum, item) => sum + (Number(item.amount) || out.summary.monthlyContribution), 0);
+        out.summary.targets.advance = sumField(out.advances, 'total');
         out.summary.contributedCapital = sumField(out.memberStatus, 'contributedCapital');
         out.summary.clearedCount = out.memberStatus.filter(member => member.totalDue <= 0).length;
         out.summary.dueCount = out.memberStatus.filter(member => member.totalDue > 0).length;
         out.summary.totalMembers = out.memberStatus.length;
         out.summary.avgEquity = out.memberStatus.length ? sumField(out.memberStatus, 'totalEquity') / out.memberStatus.length : 0;
-        const runningInvestments = out.investment.filter(item => String(item.status).toLowerCase() === 'running');
+        const runningInvestments = out.investment.filter(item => /running|active/i.test(String(item.status)));
         out.summary.projectedReturn = sumField(runningInvestments, 'projectedProfit');
         const runningCapital = sumField(runningInvestments, 'principal');
         out.summary.portfolioRoi = runningCapital ? ((out.summary.projectedReturn / runningCapital) * 100).toFixed(1) + '%' : '—';
+        if (!out.summary.targets.profit) out.summary.targets.profit = sumField(out.netProfit, 'profit');
 
         return out;
       }
@@ -883,98 +936,20 @@ function toggleProfile(button) {
 
 
       // ============================================================
-      // 7. INVESTMENT VENTURES PORTFOLIO DECK
-      // ============================================================
-      function renderVenturesDeck(ventures) {
-        const container = document.getElementById('venturesContainer');
-        if (!container) return;
-
-        document.querySelectorAll('.venture-tab-btn').forEach(btn => {
-          btn.onclick = () => {
-            document.querySelectorAll('.venture-tab-btn').forEach(b => {
-              b.classList.remove('active', 'bg-emerald-500/20', 'text-emerald-300', 'border-emerald-500/30');
-              b.classList.add('bg-slate-800', 'text-slate-400', 'border-slate-700');
-            });
-            btn.classList.add('active', 'bg-emerald-500/20', 'text-emerald-300', 'border-emerald-500/30');
-            btn.classList.remove('bg-slate-800', 'text-slate-400', 'border-slate-700');
-            ventureActiveTab = btn.dataset.tab;
-            drawVentures();
-          };
-        });
-
-        function drawVentures() {
-          container.innerHTML = '';
-          const isRunningTab = ventureActiveTab === 'running';
-          const list = (ventures || []).filter(v => {
-            const isRun = v.status.toLowerCase() === 'running';
-            return isRunningTab ? isRun : !isRun;
-          });
-
-          if (!list.length) {
-            container.innerHTML = `<div class="col-span-2 text-center py-8 text-slate-500 text-xs">No ${ventureActiveTab} ventures found.</div>`;
-            return;
-          }
-
-          list.forEach(v => {
-            const isRun = v.status.toLowerCase() === 'running';
-            const card = document.createElement('div');
-            card.className = `p-4 sm:p-5 rounded-xl border ${
-              isRun ? 'bg-emerald-950/20 border-emerald-500/30' : 'bg-slate-950/40 border-white/5'
-            } backdrop-blur shadow-md`;
-
-            card.innerHTML = `
-              <div class="flex items-start justify-between gap-2 mb-3">
-                <div>
-                  <span class="text-[10px] uppercase font-bold tracking-wider px-2 py-0.5 rounded ${
-                    isRun ? 'bg-emerald-500/20 text-emerald-400' : 'bg-slate-800 text-slate-400'
-                  } mb-1 inline-block">${isRun ? '● Active Running' : '✓ Closed Realized'}</span>
-                  <h4 class="text-sm sm:text-base font-bold text-white">${escapeHtml(v.desc)}</h4>
-                </div>
-                <div class="text-right">
-                  <span class="text-xs sm:text-sm font-extrabold ${isRun ? 'text-lime-400' : 'text-emerald-400'}">${escapeHtml(v.roi || 'ROI')}</span>
-                  <span class="text-[10px] text-slate-500 block">${isRun ? 'Expected ROI' : 'Realized Return'}</span>
-                </div>
-              </div>
-
-              <div class="grid grid-cols-3 gap-2 py-2.5 px-3 rounded-lg bg-slate-900/60 border border-white/5 text-xs mb-3">
-                <div>
-                  <span class="text-[10px] text-slate-500 block">Capital</span>
-                  <span class="font-bold text-slate-200">${formatCurrency(v.principal)}</span>
-                </div>
-                <div>
-                  <span class="text-[10px] text-slate-500 block">${isRun ? 'Projected Profit' : 'Net Profit'}</span>
-                  <span class="font-bold text-emerald-400">${formatCurrency(isRun ? v.projectedProfit : v.realizedProfit)}</span>
-                </div>
-                <div>
-                  <span class="text-[10px] text-slate-500 block">Duration</span>
-                  <span class="font-bold text-slate-300">${v.days ? v.days + ' Days' : 'Cycle'}</span>
-                </div>
-              </div>
-
-              <div class="flex items-center justify-between text-[11px] text-slate-400">
-                <span>Start: <strong class="text-slate-300">${escapeHtml(v.startDate || '—')}</strong></span>
-                <span>Closes: <strong class="text-slate-300">${escapeHtml(v.endDate || '—')}</strong></span>
-              </div>
-            `;
-            container.appendChild(card);
-          });
-        }
-
-        drawVentures();
-      }
-
-      // ============================================================
-      // 8. AUDITED CASH & BANK RECONCILIATION LEDGER
+      // 7. CASH LEDGER
       // ============================================================
       function renderCashLedger(ledger) {
         const tbody = document.getElementById('cashLedgerBody');
         if (!tbody) return;
 
         document.querySelectorAll('.ledger-filter-btn').forEach(btn => {
+          const filterVal = btn.dataset.filter || 'all';
+          btn.classList.toggle('active', filterVal === ledgerActiveFilter);
           btn.onclick = () => {
-            document.querySelectorAll('.ledger-filter-btn').forEach(b => b.classList.remove('active', 'bg-emerald-500/20', 'text-emerald-300'));
-            btn.classList.add('active', 'bg-emerald-500/20', 'text-emerald-300');
-            ledgerActiveCategory = btn.dataset.cat;
+            ledgerActiveFilter = filterVal;
+            document.querySelectorAll('.ledger-filter-btn').forEach(b => {
+              b.classList.toggle('active', (b.dataset.filter || 'all') === ledgerActiveFilter);
+            });
             drawLedger();
           };
         });
@@ -982,31 +957,28 @@ function toggleProfile(button) {
         function drawLedger() {
           tbody.innerHTML = '';
           const list = (ledger || []).filter(item => {
-            if (ledgerActiveCategory === 'all') return true;
-            return item.category === ledgerActiveCategory;
+            if (ledgerActiveFilter === 'inflow') return Number(item.inflow) > 0;
+            if (ledgerActiveFilter === 'outflow') return Number(item.outflow) > 0;
+            return true;
           });
 
           if (!list.length) {
-            tbody.innerHTML = `<tr><td colspan="6" class="text-center py-6 text-slate-500 text-xs">No transactions matching "${ledgerActiveCategory}".</td></tr>`;
+            tbody.innerHTML = '<tr><td colspan="6" class="acc-table-empty">No cash ledger transactions matching "' + escapeHtml(ledgerActiveFilter) + '".</td></tr>';
             return;
           }
 
           list.forEach(row => {
             const tr = document.createElement('tr');
-            tr.className = 'hover:bg-white/[0.02] transition';
-            const isInflow = row.inflow > 0;
-            const isOutflow = row.outflow > 0;
+            const isInflow = Number(row.inflow) > 0;
+            const isOutflow = Number(row.outflow) > 0;
 
-            tr.innerHTML = `
-              <td class="py-2.5 px-3 sm:px-4 text-slate-400 whitespace-nowrap font-mono text-[11px]">${escapeHtml(row.date)}</td>
-              <td class="py-2.5 px-3 sm:px-4 font-medium text-slate-200">${escapeHtml(row.desc)}</td>
-              <td class="py-2.5 px-3 sm:px-4">
-                <span class="inline-block px-2 py-0.5 rounded text-[10px] font-semibold bg-slate-800 text-slate-300 border border-slate-700/60">${escapeHtml(row.category)}</span>
-              </td>
-              <td class="py-2.5 px-3 sm:px-4 text-right font-bold text-emerald-400">${isInflow ? '+' + formatCurrency(row.inflow) : '—'}</td>
-              <td class="py-2.5 px-3 sm:px-4 text-right font-bold text-rose-400">${isOutflow ? '−' + formatCurrency(row.outflow) : '—'}</td>
-              <td class="py-2.5 px-3 sm:px-4 text-right font-bold text-white font-mono">${formatCurrency(row.balance)}</td>
-            `;
+            tr.innerHTML =
+              '<td class="acc-cash-date">' + escapeHtml(row.date || '—') + '</td>' +
+              '<td class="acc-cash-desc">' + escapeHtml(row.desc || '—') + '</td>' +
+              '<td><span class="acc-cash-cat">' + escapeHtml(row.category || 'General') + '</span></td>' +
+              '<td class="acc-table-number acc-cash-inflow">' + (isInflow ? '+' + formatCurrency(row.inflow) : '—') + '</td>' +
+              '<td class="acc-table-number acc-cash-outflow">' + (isOutflow ? '−' + formatCurrency(row.outflow) : '—') + '</td>' +
+              '<td class="acc-table-number acc-cash-balance">' + formatCurrency(row.balance) + '</td>';
             tbody.appendChild(tr);
           });
         }
@@ -1015,47 +987,12 @@ function toggleProfile(button) {
       }
 
       // ============================================================
-      // 9. MEMBER EQUITY & ARREARS AUDIT LEDGER TABLE
-      // ============================================================
-      // ============================================================
-      // 10. ADVANCES & CAPITAL RESERVE QUOTA TRACKER
-      // ============================================================
-      function renderAdvancesTracker(advances) {
-        const grid = document.getElementById('advancesGrid');
-        if (!grid) return;
-
-        grid.innerHTML = '';
-        const list = (advances || []).filter(a => a.total > 0);
-
-        if (!list.length) {
-          grid.innerHTML = `<div class="col-span-4 text-center py-4 text-slate-500 text-xs">No active advances recorded.</div>`;
-          return;
-        }
-
-        list.forEach(a => {
-          const card = document.createElement('div');
-          card.className = 'p-3.5 rounded-xl bg-slate-900/60 border border-amber-500/20 backdrop-blur shadow-sm';
-          card.innerHTML = `
-            <div class="flex items-center justify-between mb-1.5">
-              <span class="text-[10px] font-mono font-bold text-amber-400 bg-amber-500/15 px-1.5 py-0.5 rounded">${escapeHtml(a.id)}</span>
-              <span class="text-[10px] px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-400 border border-emerald-500/20 font-bold">${a.quotaRemaining} Quota Avail</span>
-            </div>
-            <h4 class="text-xs font-bold text-white truncate mb-1">${escapeHtml(a.name)}</h4>
-            <div class="flex items-center justify-between text-xs mt-2 pt-2 border-t border-white/5">
-              <span class="text-slate-400 text-[11px]">1st Advance</span>
-              <span class="font-extrabold text-amber-300">${formatCurrency(a.adv1st || a.total)}</span>
-            </div>
-          `;
-          grid.appendChild(card);
-        });
-      }
-
-      // ============================================================
-      // 11. EVENT LISTENERS & RESIZE MANAGEMENT
+      // 8. EVENT LISTENERS & RESIZE MANAGEMENT
       // ============================================================
       const quickRefresh = document.getElementById('acc-quick-refresh-btn');
       if (quickRefresh) {
         quickRefresh.addEventListener('click', () => {
+          try { localStorage.removeItem(CACHE_KEY); } catch (e) {}
           fetchDashboardData();
         });
       }
@@ -1063,6 +1000,7 @@ function toggleProfile(button) {
       const retryBtn = document.getElementById('acc-retry-btn');
       if (retryBtn) {
         retryBtn.addEventListener('click', () => {
+          try { localStorage.removeItem(CACHE_KEY); } catch (e) {}
           fetchDashboardData();
         });
       }
@@ -1076,6 +1014,14 @@ function toggleProfile(button) {
           renderDashboard(cachedData, true);
         }
       };
+      // Expose live fetch so page switching and manual refresh can pull fresh sheet data
+      window.fetchAccountsDashboard = fetchDashboardData;
+
+      // Auto-fetch live sheet data when the accounts page is already active
+      // (covers direct navigation / first visit to the Accounts dashboard)
+      if (document.getElementById('page-accounts')?.classList.contains('active')) {
+        setTimeout(() => fetchDashboardData(), 100);
+      }
 
       window.addEventListener('resize', () => {
         const page = document.getElementById('page-accounts');
@@ -1099,6 +1045,15 @@ function toggleProfile(button) {
       function parseSheetDate(value) {
         if (!value) return null;
         const source = String(value).trim();
+        // Apps Script fallback can return the spreadsheet serial instead of
+        // GVIZ's formatted date string. Excel/Sheets serial day zero is
+        // 1899-12-30 for the range used by this workbook.
+        if (/^\d+(?:\.\d+)?$/.test(source)) {
+          const serial = Number(source);
+          if (serial > 20000 && serial < 80000) {
+            return new Date(Date.UTC(1899, 11, 30) + serial * 86400000);
+          }
+        }
         let parts = source.match(/^Date\((\d{4}),\s*(\d{1,2}),\s*(\d{1,2})/i);
         if (parts) return new Date(Number(parts[1]), Number(parts[2]), Number(parts[3]));
         parts = source.match(/^(\d{1,2})[-\s]([A-Za-z]{3,})[-\s,]+(\d{4})$/);
@@ -1240,15 +1195,17 @@ function toggleProfile(button) {
 
       function renderDashboard(data, instant) {
         if (!data) return;
+
         populateSummary(data.summary, instant, data.memberStatus);
         renderCurrentStatusChart(data.currentStatus, data.summary, instant);
         renderAdvanceChart(data.advances, instant);
         renderInvestmentChart(data.investment, instant);
-        renderProfitChart(data.netProfit, data.investment, instant);
-        renderInvestmentPortfolioChart(data.investment, instant);
-        populateInvestmentDetailsTable(data.investment);
+        renderProfitChart(data.netProfit || [], data.investment, instant);
+        renderInvestmentPortfolioChart(data.investment || [], instant);
+        populateInvestmentDetailsTable(data.investment || []);
         renderUnpaidBalanceChart(data.memberStatus, instant);
         populateMemberStatusTable(data.memberStatus);
+        renderCashLedger(data.cashLedger || []);
         markAllChartsLoaded();
       }
 
@@ -1723,8 +1680,8 @@ function toggleProfile(button) {
           })).filter(({ member, unpaid }) => {
             const query = memberSearchQuery;
             if (query && !(String(member.name || '').toLowerCase().includes(query) || String(member.id || '').toLowerCase().includes(query))) return false;
-            if (memberStatusFilter === 'paid' && unpaid > 0) return false;
-            if (memberStatusFilter === 'unpaid' && unpaid <= 0) return false;
+            if ((memberStatusFilter === 'paid' || memberStatusFilter === 'cleared') && unpaid > 0) return false;
+            if ((memberStatusFilter === 'unpaid' || memberStatusFilter === 'due') && unpaid <= 0) return false;
             return true;
           }).sort((a, b) => (b.unpaid - a.unpaid) || String(a.member.name || '').localeCompare(String(b.member.name || '')));
           if (!rows.length) {
@@ -1812,19 +1769,28 @@ function toggleProfile(button) {
         fetchDashboardData();
       })();
 
-      // Auto-refresh interval (30s only when active and visible)
-      setInterval(() => {
-        const page = document.getElementById('page-accounts');
-        if (page && page.classList.contains('active') && document.visibilityState === 'visible') {
+      function scheduleAutoSync() {
+        if (autoSyncTimer) clearInterval(autoSyncTimer);
+        const hidden = document.visibilityState !== 'visible';
+        const interval = hidden ? BACKGROUND_SYNC_INTERVAL : AUTO_SYNC_INTERVAL;
+        autoSyncTimer = setInterval(() => {
+          const page = document.getElementById('page-accounts');
+          if (!page || !page.classList.contains('active')) return;
+          if (!hidden && document.visibilityState !== 'visible') return;
           fetchDashboardData();
-        }
-      }, 30000);
+        }, interval);
+      }
+
+      scheduleAutoSync();
 
       document.addEventListener('visibilitychange', () => {
-        if (document.visibilityState !== 'visible') return;
-        const page = document.getElementById('page-accounts');
-        if (!page || !page.classList.contains('active')) return;
-        if (Date.now() - lastSuccessAt > 15000) fetchDashboardData();
+        scheduleAutoSync();
+        if (document.visibilityState === 'visible') {
+          const page = document.getElementById('page-accounts');
+          if (page && page.classList.contains('active') && Date.now() - lastSuccessAt > 10000) {
+            fetchDashboardData();
+          }
+        }
       });
 
     })();
@@ -1860,7 +1826,10 @@ function toggleProfile(button) {
         if (stored === 'accounts' && typeof window.refreshAccountsCharts === 'function') {
           setTimeout(() => window.refreshAccountsCharts(), 120);
         }
+        // Fetch live sheet data when accounts page is restored after reload
+        if (stored === 'accounts' && typeof window.fetchAccountsDashboard === 'function') {
+          setTimeout(() => window.fetchAccountsDashboard(), 150);
+        }
       } catch (err) { /* localStorage may be unavailable - keep default Home page */ }
     })();
 
-  

@@ -1,4 +1,4 @@
-﻿<!DOCTYPE html>
+<!DOCTYPE html>
 <html lang="en" class="scroll-smooth">
 <head>
   <meta charset="UTF-8">
@@ -38,7 +38,7 @@
 
   <!-- Service worker registration (offline PWA-lite support) -->
   <script src="js/sw-register.js"></script>
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net https://docs.google.com; style-src 'unsafe-inline' 'self' https://fonts.googleapis.com https://cdnjs.cloudflare.com; font-src https://fonts.gstatic.com https://cdnjs.cloudflare.com; img-src https: data:; manifest-src 'self'; connect-src https://script.google.com https://script.googleusercontent.com; base-uri 'none'; form-action 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; style-src 'unsafe-inline' 'self' https://fonts.googleapis.com https://cdnjs.cloudflare.com; font-src https://fonts.gstatic.com https://cdnjs.cloudflare.com; img-src https: data:; manifest-src 'self'; connect-src https://script.google.com https://script.googleusercontent.com; base-uri 'none'; form-action 'none'">
   <title>19's Union</title>
   <!-- Address-bar favicon (logo from Google Drive, direct-served via lh3) -->
   <link rel="icon" href="https://lh3.googleusercontent.com/d/1OqVeAKGM3nJfTYy0S7go8QE0QoDaXH44" sizes="any">
@@ -59,22 +59,6 @@
   <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;500;600;700;800&family=Inter:wght@300;400;500;600;700;800&family=Hind+Siliguri:wght@400;500;600;700&display=swap" rel="stylesheet">
 
 <link rel="stylesheet" href="css/styles.css">
-  <style>
-    /* Investment Portfolio panel (div12) — all-ventures chart & detail register */
-    .investment-portfolio-chart-box { min-height: 300px; }
-    .investment-details-wrap { overflow: auto; border: 1px solid rgba(255,255,255,0.08); border-radius: 10px; margin-top: 12px; }
-    .investment-details-table { width: 100%; border-collapse: collapse; font-size: 12px; }
-    .investment-details-table th { background: rgba(255,255,255,0.04); color: #94a3b8; text-transform: uppercase; letter-spacing: 0.05em; font-size: 10px; text-align: left; padding: 7px 8px; border-bottom: 1px solid rgba(255,255,255,0.1); }
-    .investment-details-table td[data-align="right"], .investment-details-table th[data-align="right"] { text-align: right; }
-    .investment-details-table td { padding: 6px 8px; border-bottom: 1px solid rgba(255,255,255,0.06); color: #e2e8f0; }
-    .investment-details-table tr:last-child td { border-bottom: none; }
-    .investment-details-table tr:hover { background: rgba(255,255,255,0.03); }
-    .investment-details-empty { color: #94a3b8; text-align: center; padding: 16px; font-size: 12px; }
-    .inv-status { display: inline-block; padding: 2px 8px; border-radius: 10px; font-size: 10px; font-weight: 600; text-transform: capitalize; }
-    .inv-status-running { background: rgba(24,183,141,0.15); color: #34d399; }
-    .inv-status-completed { background: rgba(148,163,184,0.15); color: #94a3b8; }
-    .inv-status-pending { background: rgba(245,158,66,0.15); color: #fbbf24; }
-  </style>
 </head>
 <body class="text-slate-100 font-sans antialiased flex flex-col min-h-screen app-body">
 
@@ -404,7 +388,7 @@
                 Our Core <span class="text-transparent bg-clip-text bg-gradient-to-r from-blue-400 to-cyan-400">Members</span>
               </h2>
               <p class="text-slate-400 mt-3 max-w-xl text-sm md:text-base leading-relaxed">
-                Public member directory — photos, names, IDs, and full profile details for all members.
+                Public directory showing photos, names, and IDs. Profile details are visible to the owner only.
               </p>
             </div>
 
@@ -426,9 +410,67 @@
           </div>
         </div>
 
-<!-- All member details are public — no login required. -->
+<!-- Separate owner access; member photos, names, and IDs stay public. -->
+        <div class="flex justify-end mb-6">
+          <button id="viewer-access-btn" class="viewer-access-btn" onclick="toggleViewerLogin(true)">
+            <i class="fa-solid fa-user-shield"></i> Owner Access
+          </button>
+        </div>
+
         <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-7" id="member-grid">
-          <!-- Member cards show photo, name, ID, and full profile details. -->
+          <!-- Member cards always show photo, name, and ID; details are owner-protected. -->
+        </div>
+
+        <!-- ===== OWNER LOGIN MODAL ===== -->
+        <div id="viewer-login-modal" class="viewer-login-modal" style="display:none;">
+          <div class="viewer-login-card">
+            <button class="viewer-modal-close" onclick="toggleViewerLogin(false)" aria-label="Close"><i class="fa-solid fa-times"></i></button>
+            <h3 class="viewer-modal-title">🔐 Owner Login</h3>
+            <p class="viewer-modal-sub">Owner credentials reveal all member profiles for a short, read-only session.</p>
+            <div class="viewer-form-group mb-3">
+              <label class="viewer-field-label" for="owner-pass">Owner Pass</label>
+              <input type="password" id="owner-pass" class="viewer-input" placeholder="Enter owner pass" autocomplete="off" onkeydown="if(event.key==='Enter'){event.preventDefault();handleOwnerLogin();}">
+            </div>
+            <div class="viewer-form-group mb-4">
+              <label class="viewer-field-label" for="owner-key">Secret Key</label>
+              <input type="password" id="owner-key" class="viewer-input" placeholder="Enter secret key" autocomplete="off" onkeydown="if(event.key==='Enter'){event.preventDefault();handleOwnerLogin();}">
+            </div>
+            <div class="viewer-form-actions flex gap-2">
+              <button class="viewer-login-btn" onclick="handleOwnerLogin()"><i class="fa-solid fa-sign-in"></i> Unlock All Cards</button>
+              <button class="viewer-cancel-btn" onclick="toggleViewerLogin(false)"><i class="fa-solid fa-times"></i> Cancel</button>
+            </div>
+            <div id="viewer-login-msg" class="viewer-msg mt-3 text-sm"></div>
+          </div>
+        </div>
+
+        <!-- ===== ALL MEMBER DETAILS (owner session only, read-only) ===== -->
+        <div id="all-members-details" class="all-members-details" style="display:none; margin-top:2rem;">
+          <div class="all-members-header flex flex-col md:flex-row justify-between items-end gap-3 mb-4">
+            <div>
+              <h3 class="all-members-title">📋 Owner View — All Member Details</h3>
+              <p class="all-members-sub">All cards are open for this owner session. Read-only; no edit or delete access.</p>
+            </div>
+            <button class="viewer-logout-btn" onclick="viewerLogout()"><i class="fa-solid fa-sign-out-alt"></i> Logout</button>
+          </div>
+          <div class="overflow-x-auto rounded-2xl border border-slate-800 bg-slate-950/60 shadow-[0_10px_40px_rgba(0,0,0,0.35)]">
+            <table class="all-members-table w-full text-left border-collapse">
+              <thead>
+                <tr class="border-b border-slate-800">
+                  <th class="all-members-th px-4 py-3 text-xs font-bold text-slate-400 uppercase">Member ID</th>
+                  <th class="all-members-th px-4 py-3 text-xs font-bold text-slate-400 uppercase">Name</th>
+                  <th class="all-members-th px-4 py-3 text-xs font-bold text-slate-400 uppercase">Phone</th>
+                  <th class="all-members-th px-4 py-3 text-xs font-bold text-slate-400 uppercase">Email</th>
+                  <th class="all-members-th px-4 py-3 text-xs font-bold text-slate-400 uppercase">Father's Name</th>
+                  <th class="all-members-th px-4 py-3 text-xs font-bold text-slate-400 uppercase">Mother's Name</th>
+                  <th class="all-members-th px-4 py-3 text-xs font-bold text-slate-400 uppercase">NID / Birth No</th>
+                  <th class="all-members-th px-4 py-3 text-xs font-bold text-slate-400 uppercase">Nominee</th>
+                  <th class="all-members-th px-4 py-3 text-xs font-bold text-slate-400 uppercase">Address</th>
+                  <th class="all-members-th px-4 py-3 text-xs font-bold text-slate-400 uppercase">Access</th>
+                </tr>
+              </thead>
+              <tbody id="all-members-table-body"></tbody>
+            </table>
+          </div>
         </div>
       </section>
     </div>
@@ -464,7 +506,14 @@
           </button>
         </div>
 
-        
+        <!-- ============ DASHBOARD TOOLBAR ============ -->
+        <div class="acc-toolbar" role="toolbar" aria-label="Dashboard controls">
+          <div class="acc-actions" aria-label="Dashboard actions">
+            <button id="acc-quick-refresh-btn" class="neu-btn-sm" type="button" title="Refresh the latest data from Google Sheets">
+              <i class="fa-solid fa-rotate-right" aria-hidden="true"></i><span>Refresh data</span>
+            </button>
+          </div>
+        </div>
 
 <!-- Accounts Dashboard Grid Layout -->
         <div class="Account">
@@ -509,20 +558,18 @@
           </div>
           <!-- div8: Member Status Table (spans 3 cols, 2 rows) -->
           <div class="div8 ms-panel">
-            <h2><i class="fa-solid fa-list-check" aria-hidden="true"></i> Member Status</h2>
-            <div class="acc-table-toolbar">
-              <label class="acc-table-search">
-                <span>Search members</span>
-                <input id="accMemberSearch" type="search" autocomplete="off" placeholder="Name or member ID">
-              </label>
-              <label class="acc-table-filter">
-                <span>Show</span>
-                <select id="accMemberFilterSelect">
+            <div class="acc-panel-heading">
+              <h2><i class="fa-solid fa-list-check" aria-hidden="true"></i> Member Status</h2>
+              <div class="acc-panel-tools" role="group" aria-label="Member table filters">
+                <label class="sr-only" for="accMemberSearch">Search members</label>
+                <input id="accMemberSearch" class="acc-search acc-select" type="search" placeholder="Search member or ID…" autocomplete="off">
+                <label class="sr-only" for="accMemberFilterSelect">Filter member status</label>
+                <select id="accMemberFilterSelect" class="acc-select">
                   <option value="all">All members</option>
-                  <option value="unpaid">Unpaid</option>
-                  <option value="paid">Paid</option>
+                  <option value="paid">Paid / cleared</option>
+                  <option value="unpaid">With balance due</option>
                 </select>
-              </label>
+              </div>
             </div>
             <div class="acc-table-wrap">
               <table class="acc-table">
@@ -576,6 +623,25 @@
             <h2><i class="fa-solid fa-hand-holding-dollar" aria-hidden="true"></i> Unpaid Balance by Member</h2>
             <div class="chart-box"><canvas id="unpaidBalanceChart" role="img" aria-label="Unpaid balance in BDT per member, calculated as unpaid monthly deposits multiplied by 1,500 taka"></canvas></div>
           </div>
+          <!-- div14: Cash Ledger (inflow / outflow history) -->
+          <div class="div14 acc-panel acc-cash-ledger">
+            <h2><i class="fa-solid fa-money-bill-wave" aria-hidden="true"></i> Cash Ledger</h2>
+            <div class="acc-section-head">
+              <span class="acc-section-title">Transaction History</span>
+              <div class="acc-ledger-filters" role="group" aria-label="Filter cash ledger transactions">
+                <button class="ledger-filter-btn active" type="button" data-filter="all">All</button>
+                <button class="ledger-filter-btn" type="button" data-filter="inflow">Inflow</button>
+                <button class="ledger-filter-btn" type="button" data-filter="outflow">Outflow</button>
+              </div>
+            </div>
+            <div class="acc-table-wrap">
+              <table class="acc-table">
+                <thead><tr><th scope="col">Date</th><th scope="col">Description</th><th scope="col">Category</th><th scope="col">Inflow</th><th scope="col">Outflow</th><th scope="col">Balance</th></tr></thead>
+                <tbody id="cashLedgerBody"><tr><td colspan="6" class="acc-table-empty">Loading cash ledger…</td></tr></tbody>
+              </table>
+            </div>
+          </div>
+
         </div>
 
       </section>

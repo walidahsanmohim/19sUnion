@@ -22,8 +22,11 @@
  * v21 shows all advance members as vertical half/full progress bars.
  * v22 reflows Member Status rows into responsive month-count cards on mobile.
  * v23 adds each member's paid, advance, profit-share and capital summary.
- * v24 combines payment status and member capital into one table. */
-const CACHE_NAME = 'union-site-v24';
+ * v24 combines payment status and member capital into one table.
+ * v25 refreshed live Accounts sync and CSV export.
+ * v26 aligned the dashboard parser with the supplied workbook and added table controls.
+ * v27 routes accounting data through the allowlisted Apps Script API only. */
+const CACHE_NAME = 'union-site-v27';
 
 const PRECACHE_URLS = ['./', './Index.html', './css/tailwind.css', './css/styles.css', './js/sw-register.js', './js/chart-theme.js', './js/clipboard.js', './js/main.js', './manifest.webmanifest'];
 
@@ -59,8 +62,12 @@ self.addEventListener('fetch', (event) => {
 
   const url = new URL(request.url);
 
-  // Never intercept the live Apps Script API — account data must stay fresh.
-  if (url.origin === 'https://script.google.com' || url.hostname.indexOf('script.googleusercontent.com') !== -1) {
+  // Never intercept live Google Sheets or Apps Script endpoints — account data must stay fresh.
+  if (
+    url.hostname === 'docs.google.com' ||
+    url.origin === 'https://script.google.com' ||
+    url.hostname.indexOf('script.googleusercontent.com') !== -1
+  ) {
     return;
   }
 
