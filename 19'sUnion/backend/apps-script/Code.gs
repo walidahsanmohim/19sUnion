@@ -6,6 +6,7 @@
  * - Only the explicitly approved dashboard tabs are exposed.
  * - Only the required leading columns from each approved tab are exposed.
  * - Hidden sheets, formulas, member PII, and arbitrary sheet names stay private.
+ * - The public member directory exposes only member ID, name, and photo.
  * - Every request reads fresh display values; the browser polls every 30s.
  *
  * Deploy as a Web App:
@@ -19,6 +20,8 @@
 var SPREADSHEET_ID = '1L8EawK_sbcQHGBBliZw85AeZGzMJSI0GBUaQaUclZAg';
 var SERVICE_NAME = '19s-union-public-accounting-api';
 var LAST_EDIT_PROPERTY = 'LAST_SPREADSHEET_EDIT_AT';
+var MEMBER_DIRECTORY_SPREADSHEET_ID = '1UTKnTsyZqj_9vhSkN2x-7p7vNfsS27l8qPAo6yxEY_o';
+var MEMBER_DIRECTORY_SHEET_NAME = 'Members Directory';
 
 // Backup configuration. The folder must be restricted to trusted owners.
 var BACKUP_FOLDER_ID = '1F0UAHd-mCJ6BNV4xZ3iunpEYwUwGL5lg';
@@ -41,9 +44,11 @@ var PUBLIC_TAB_CONFIG = [
 function doGet(e) {
   try {
     var params = (e && e.parameter) || {};
+    var action = String(params.action || 'dashboard').toLowerCase();
+    if (action === 'memberdirectory') return json_(getPublicMemberDirectoryPayload_());
+
     var spreadsheet = getSpreadsheet_();
     var revision = getWorkbookRevision_(spreadsheet);
-    var action = String(params.action || 'dashboard').toLowerCase();
 
     if (action === 'health') return json_(healthPayload_(revision));
 
@@ -64,10 +69,13 @@ function doGet(e) {
 function doPost(e) {
   try {
     var body = parseRequestBody_(e);
+    var action = String(body.action || '').toLowerCase();
+    if (action === 'memberdirectory') return json_(getPublicMemberDirectoryPayload_());
+
     var spreadsheet = getSpreadsheet_();
     var revision = getWorkbookRevision_(spreadsheet);
 
-    if (String(body.action || '').toLowerCase() === 'health') {
+    if (action === 'health') {
       return json_(healthPayload_(revision));
     }
 
@@ -86,6 +94,59 @@ function doPost(e) {
 
 function getSpreadsheet_() {
   return SpreadsheetApp.openById(SPREADSHEET_ID);
+}
+
+/**
+ * Returns only safe public directory fields from the separate member sheet.
+ * Private profile fields are deliberately never copied into this response.
+ */
+function getPublicMemberDirectoryPayload_() {
+  var spreadsheet = SpreadsheetApp.openById(MEMBER_DIRECTORY_SPREADSHEET_ID);
+  var sheet = spreadsheet.getSheetByName(MEMBER_DIRECTORY_SHEET_NAME);
+  if (!sheet) return { ok: false, error: 'Member directory sheet was not found.' };
+
+  var values = sheet.getDataRange().getDisplayValues();
+  var headerRowIndex = -1;
+  var idColumn = -1;
+  var nameColumn = -1;
+  var photoColumn = -1;
+
+  for (var rowIndex = 0; rowIndex < values.length; rowIndex += 1) {
+    var headers = values[rowIndex].map(function (value) { return normalize_(value); });
+    var possibleId = headers.indexOf('memberid');
+    var possibleName = headers.indexOf('fullname');
+    if (possibleName < 0) possibleName = headers.indexOf('name');
+    var possiblePhoto = headers.indexOf('photos');
+    if (possiblePhoto < 0) possiblePhoto = headers.indexOf('photo');
+
+    if (possibleId >= 0 && possibleName >= 0 && possiblePhoto >= 0) {
+      headerRowIndex = rowIndex;
+      idColumn = possibleId;
+      nameColumn = possibleName;
+      photoColumn = possiblePhoto;
+      break;
+    }
+  }
+
+  if (headerRowIndex < 0) return { ok: false, error: 'Member directory headers were not found.' };
+
+  var members = values.slice(headerRowIndex + 1).map(function (row) {
+    return {
+      member_id: String(row[idColumn] || '').trim(),
+      name: String(row[nameColumn] || '').trim(),
+      photo: String(row[photoColumn] || '').trim()
+    };
+  }).filter(function (member) {
+    return member.member_id && member.name;
+  });
+
+  return {
+    ok: true,
+    service: SERVICE_NAME + '-member-directory',
+    updatedAt: new Date().toISOString(),
+    members: members,
+    requestedAt: new Date().toISOString()
+  };
 }
 
 function healthPayload_(revision) {

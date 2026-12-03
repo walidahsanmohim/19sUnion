@@ -294,8 +294,9 @@ const typeSpeed = 75;      // ms per character while typing
       const u = String(url || '').trim();
       return /^https:\/\//i.test(u) ? escapeHtml(u) : '';
     }
-    // Public member directory fallback — all fields from the sheet.
-    // Used when the live API is unreachable.
+    // Public member directory fallback — only the three fields allowed in the
+    // public directory are kept in browser code. Private sheet columns never
+    // belong in this object.
     const membersDirectory = [
       { member_id: "M001", name: "Mohammed Shaker Hossen", photo: "https://drive.google.com/file/d/1AzzoTf-mtGGbcdM5fx8-UVGhkKOpi9wf/view?usp=drive_link" },
       { member_id: "M002", name: "Abu Naim Bin Habib",     photo: "https://drive.google.com/file/d/1ChX2ZMHGL_Op0jLxofSljKf5hP260Vg-/view?usp=drive_link" },
@@ -307,18 +308,24 @@ const typeSpeed = 75;      // ms per character while typing
       { member_id: "M008", name: "Shahed Mohammed Jala Uddin", photo: "https://drive.google.com/file/d/1hXXvEbrRIuuJO0YXW8VdrNvZseostB7l/view?usp=drive_link" },
       { member_id: "M009", name: "Abdul Mannan",            photo: "https://drive.google.com/file/d/1q-94yWQ0scc0d6MbTZD8eeqE_-muWZmO/view?usp=drive_link" },
       { member_id: "M010", name: "Abdu Shukkur",            photo: "https://drive.google.com/file/d/1QsZ6w51xXAr9jSuShYA2_csbykTNSbhz/view?usp=drive_link" },
-      { member_id: "M011", name: "Muhammed Khukan",         photo: "https://drive.google.com/file/d/1SXCiYQ61yrB8jRsiwJAovId5bUUVDVDG/view?usp=drive_link" }
+      { member_id: "M011", name: "Muhammed Khukan",         photo: "https://drive.google.com/file/d/1SXCiYQ61yrB8jRsiwJAovId5bUUVDVDG/view?usp=drive_link" },
+      { member_id: "M012", name: "Asifur Rahman",            photo: "https://drive.google.com/file/d/1rll4LoZm9WCKjCOQoQn3ZSC6Dn7tCIxz/view?usp=drivesdk" },
+      { member_id: "M013", name: "Atm Tasnim",               photo: "https://drive.google.com/file/d/1HK8IVV-R5g74k1XZ1oVx_IObEVXyvV0K/view?usp=sharing" }
     ];
 
     // Live directory (from the sheet) — replaces the fallback above.
     let membersData = membersDirectory.slice();
 
-    const MEMBER_API_URL = "https://script.google.com/macros/s/AKfycbyUhHfLLAudwQz9Dd80bXfQlStNrSfREoO2HaJm77teAMg8ZuuIzDVzlD7fDggRmbVW/exec";
-    // All member directory fields are public — no login required.
+    // Shared Apps Script endpoint. Its memberDirectory action returns only
+    // member_id, name, and photo from the private directory sheet.
+    const MEMBER_API_URL = "https://script.google.com/macros/s/AKfycbzwXj_ai77RjPL-0Vf92U4XqaTF6sGLHvKGaut3fflxCpwdz3Anm7nPDx6s1_eUr9OU3A/exec";
+    // Only member ID, name, and photo are public. Private sheet fields are
+    // intentionally ignored even if a backend response contains them.
 
     const memberGrid = document.getElementById('member-grid');
 
-    // Builds one card. All member details are public — no login required.
+    // Builds one public card. Never render phone, email, family, NID,
+    // nominee, or address in the public directory.
     function renderMemberCard(member, index) {
       const card = document.createElement('div');
       card.className = 'member-card';
@@ -327,31 +334,10 @@ const typeSpeed = 75;      // ms per character while typing
       const photoUrl = safeImgSrc(getDirectDriveLink(member.photo));
       const imgContent = photoUrl ? `<img src="${photoUrl}" alt="${escapeHtml(member.name)}">` : `<i class="fa-solid fa-user"></i>`;
 
-      const show = (val) => val ? escapeHtml(String(val)) : '—';
-
 card.innerHTML = `
         <div class="member-img-box">${imgContent}</div>
         <div class="member-name">${escapeHtml(member.name)}</div>
         <div class="member-id-wrap"><span class="member_id">ID: ${escapeHtml(member.member_id)}</span></div>
-
-        <div class="primary-info">
-          <div class="info-item"><i class="fa-solid fa-phone"></i> <span data-field="phone">${show(member.phone)}</span></div>
-          <div class="info-item"><i class="fa-solid fa-envelope"></i> <span data-field="email">${show(member.email)}</span></div>
-        </div>
-
-        <div class="full-details open">
-          <div class="fd-inner">
-            <div class="detail-row"><span class="detail-label">Mother:</span><span class="detail-value" data-field="Mother">${show(member.Mother)}</span></div>
-            <div class="detail-row"><span class="detail-label">Father:</span><span class="detail-value" data-field="Father">${show(member.Father)}</span></div>
-            <div class="detail-row"><span class="detail-label">NID/Birth Certificate No:</span><span class="detail-value" data-field="NidBirth_No">${show(member.NidBirth_No)}</span></div>
-            <div class="detail-row"><span class="detail-label">Nominee:</span><span class="detail-value" data-field="nominee">${show(member.nominee)}</span></div>
-            <div class="detail-row"><span class="detail-label">Address:</span><span class="detail-value" data-field="address">${show(member.address)}</span></div>
-          </div>
-        </div>
-
-        <button class="view-profile-btn details-toggle" onclick="toggleProfile(this)">
-          <span>Hide Profile</span> <i class="fa-solid fa-chevron-up"></i>
-        </button>
       `;
       memberGrid.appendChild(card);
 
@@ -369,7 +355,7 @@ card.innerHTML = `
       }
     }
 
-    // Always render the full public directory — photos + names for everyone
+    // Always render the public directory — photos + names + IDs only.
     function renderMembers(list) {
       memberGrid.innerHTML = "";
       list.forEach((member, index) => renderMemberCard(member, index));
@@ -400,7 +386,7 @@ card.innerHTML = `
       if (badge) badge.textContent = 'সদস্য সংখ্যা - ' + bn + ' জন';
     }
 
-    // Kick off: everyone sees the public directory (photos + names) immediately
+    // Kick off: everyone sees the public directory (photos + names + IDs) immediately
     // from the local fallback, then the live directory replaces it as soon as
     // the API answers. The fallback carries NO pass and NO PII.
     renderMembers(membersData);
@@ -418,9 +404,8 @@ card.innerHTML = `
         const data = await res.json();
         if (!data || !data.ok || !Array.isArray(data.members) || !data.members.length) return;
 
-        // Defense in depth: the public site accepts only directory-safe fields.
-        // Phone, email, NID, nominee, parent names, and address must never be
-        // copied into the browser from a public member endpoint.
+        // Defense in depth: accept only directory-safe fields. Phone, email,
+        // NID, nominee, parent names, and address never enter the card data.
         const list = data.members
           .filter(m => m && m.member_id && m.name)
           .map(m => ({
@@ -439,17 +424,6 @@ card.innerHTML = `
     }
 
     loadLiveDirectory();
-
-function toggleProfile(button) {
-      const card = button.closest('.member-card');
-      const details = card.querySelector('.full-details');
-      const span = button.querySelector('span');
-      const isOpening = !details.classList.contains('open');
-
-      details.classList.toggle('open');
-      card.classList.toggle('active', isOpening);
-      span.innerText = isOpening ? "Hide Profile" : "View Full Profile";
-    }
 
 // Reveal on scroll for rule boxes (IntersectionObserver)
 (function initRuleReveal() {
