@@ -4072,36 +4072,6 @@ html, body { overflow-x: hidden; }
       visible without a horizontal swipe or nested scrollbar.
    ============================================================ */
 
-.public-account-summary {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 10px;
-  margin-top: 18px;
-}
-.public-account-summary > div {
-  min-width: 0;
-  padding: 13px 14px;
-  border-radius: 14px;
-  background: var(--neu-bg-2);
-  box-shadow: inset 2px 2px 7px var(--neu-lo), inset -2px -2px 7px var(--neu-hi);
-}
-.public-account-summary span,
-.public-account-summary strong {
-  display: block;
-}
-.public-account-summary span {
-  color: var(--text-3);
-  font-size: 11px;
-  line-height: 1.3;
-}
-.public-account-summary strong {
-  margin-top: 5px;
-  color: var(--text-1);
-  font-size: 18px;
-  line-height: 1.15;
-  overflow-wrap: anywhere;
-}
-
 /* --- 1. Panel card + hard clipping (matches sibling .acc-panel) --- */
 .ms-panel {
   min-width: 0;

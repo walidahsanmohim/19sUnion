@@ -3,11 +3,9 @@
  *
  * Security model:
  * - The source workbook can remain private.
- * - Only the explicitly approved union-level dashboard tabs are exposed.
- * - Member-level accounting tabs are read only on the server and reduced to
- *   anonymous totals before the response is sent to a public browser.
+ * - Only the explicitly approved dashboard tabs are exposed.
+ * - Only the required leading columns from each approved tab are exposed.
  * - Hidden sheets, formulas, member PII, and arbitrary sheet names stay private.
- * - The public member directory exposes only member ID, name, and photo.
  * - Every request reads fresh display values; the browser polls every 30s.
  *
  * Deploy as a Web App:
@@ -15,26 +13,26 @@
  *   Who has access: Anyone
  *
  * This public endpoint is safe only because it returns the allowlisted
- * accounting view below. Never add MemberStatus, Advances, CurrentStatus,
- * Members, ProfitShare, or EquityEqualization to PUBLIC_TAB_CONFIG.
+ * accounting view below. Never change it to return the whole workbook.
  */
 
 var SPREADSHEET_ID = '1L8EawK_sbcQHGBBliZw85AeZGzMJSI0GBUaQaUclZAg';
 var SERVICE_NAME = '19s-union-public-accounting-api';
 var LAST_EDIT_PROPERTY = 'LAST_SPREADSHEET_EDIT_AT';
-var MEMBER_DIRECTORY_SPREADSHEET_ID = '1UTKnTsyZqj_9vhSkN2x-7p7vNfsS27l8qPAo6yxEY_o';
-var MEMBER_DIRECTORY_SHEET_NAME = 'Members Directory';
 
 // Backup configuration. The folder must be restricted to trusted owners.
 var BACKUP_FOLDER_ID = '1F0UAHd-mCJ6BNV4xZ3iunpEYwUwGL5lg';
 var BACKUP_PREFIX = '19sUnion_SecureBackup_';
 var BACKUPS_TO_KEEP = 1;
 
-// Only union-level records are public. MemberStatus, Advances, and
-// CurrentStatus are intentionally excluded; their aggregate metrics are built
-// server-side by buildPublicAccountingSummary_().
+// Tab/column allowlist. Column counts match the fields consumed by the public
+// Accounts dashboard; private tabs such as Members and ProfitShare are never
+// returned, even if they are added to the source workbook later.
 var PUBLIC_TAB_CONFIG = [
   { name: 'Summary', columns: 9 },
+  { name: 'CurrentStatus', columns: 7 },
+  { name: 'Advances', columns: 8 },
+  { name: 'MemberStatus', columns: 11 },
   { name: 'Investment', columns: 12 },
   { name: 'NetProfit', columns: 7 },
   { name: 'CashLedger', columns: 7 }
@@ -43,11 +41,9 @@ var PUBLIC_TAB_CONFIG = [
 function doGet(e) {
   try {
     var params = (e && e.parameter) || {};
-    var action = String(params.action || 'dashboard').toLowerCase();
-    if (action === 'memberdirectory') return json_(getPublicMemberDirectoryPayload_());
-
     var spreadsheet = getSpreadsheet_();
     var revision = getWorkbookRevision_(spreadsheet);
+    var action = String(params.action || 'dashboard').toLowerCase();
 
     if (action === 'health') return json_(healthPayload_(revision));
 
@@ -68,13 +64,10 @@ function doGet(e) {
 function doPost(e) {
   try {
     var body = parseRequestBody_(e);
-    var action = String(body.action || '').toLowerCase();
-    if (action === 'memberdirectory') return json_(getPublicMemberDirectoryPayload_());
-
     var spreadsheet = getSpreadsheet_();
     var revision = getWorkbookRevision_(spreadsheet);
 
-    if (action === 'health') {
+    if (String(body.action || '').toLowerCase() === 'health') {
       return json_(healthPayload_(revision));
     }
 
@@ -93,62 +86,6 @@ function doPost(e) {
 
 function getSpreadsheet_() {
   return SpreadsheetApp.openById(SPREADSHEET_ID);
-}
-
-/**
- * Returns only the safe public directory fields from the separate member
- * spreadsheet. Phone, email, parent names, NID, nominee, and address are
- * deliberately never copied into this response.
- */
-function getPublicMemberDirectoryPayload_() {
-  var spreadsheet = SpreadsheetApp.openById(MEMBER_DIRECTORY_SPREADSHEET_ID);
-  var sheet = spreadsheet.getSheetByName(MEMBER_DIRECTORY_SHEET_NAME);
-  if (!sheet) return { ok: false, error: 'Member directory sheet was not found.' };
-
-  var values = sheet.getDataRange().getDisplayValues();
-  var headerRowIndex = -1;
-  var idColumn = -1;
-  var nameColumn = -1;
-  var photoColumn = -1;
-
-  for (var rowIndex = 0; rowIndex < values.length; rowIndex += 1) {
-    var headers = values[rowIndex].map(function (value) { return normalize_(value); });
-    var possibleId = headers.indexOf('memberid');
-    var possibleName = headers.indexOf('fullname');
-    if (possibleName < 0) possibleName = headers.indexOf('name');
-    var possiblePhoto = headers.indexOf('photos');
-    if (possiblePhoto < 0) possiblePhoto = headers.indexOf('photo');
-
-    if (possibleId >= 0 && possibleName >= 0 && possiblePhoto >= 0) {
-      headerRowIndex = rowIndex;
-      idColumn = possibleId;
-      nameColumn = possibleName;
-      photoColumn = possiblePhoto;
-      break;
-    }
-  }
-
-  if (headerRowIndex < 0) {
-    return { ok: false, error: 'Member directory headers were not found.' };
-  }
-
-  var members = values.slice(headerRowIndex + 1).map(function (row) {
-    return {
-      member_id: String(row[idColumn] || '').trim(),
-      name: String(row[nameColumn] || '').trim(),
-      photo: String(row[photoColumn] || '').trim()
-    };
-  }).filter(function (member) {
-    return member.member_id && member.name;
-  });
-
-  return {
-    ok: true,
-    service: SERVICE_NAME + '-member-directory',
-    updatedAt: new Date().toISOString(),
-    members: members,
-    requestedAt: new Date().toISOString()
-  };
 }
 
 function healthPayload_(revision) {
@@ -174,10 +111,6 @@ function getPublicDashboardPayload_(spreadsheet, revision, since) {
     sheets: []
   };
 
-  // This contains counts and totals only. It never contains a member name,
-  // member ID, payment row, advance row, or individual equity amount.
-  payload.publicSummary = buildPublicAccountingSummary_(spreadsheet);
-
   // Optional efficient polling support. Normal dashboard requests do not send
   // `since`, so they always receive fresh rows.
   if (since && String(since) === String(revision)) return payload;
@@ -195,147 +128,6 @@ function getPublicDashboardPayload_(spreadsheet, revision, since) {
   });
 
   return payload;
-}
-
-/**
- * Builds anonymous public accounting metrics from private sheets. The source
- * workbook remains private and no individual member record leaves Apps Script.
- */
-function buildPublicAccountingSummary_(spreadsheet) {
-  var members = readPrivateRecords_(spreadsheet, 'MemberStatus', ['memberid', 'paidinstallments', 'totaldue']);
-  var advances = readPrivateRecords_(spreadsheet, 'Advances', ['memberid', 'total']);
-
-  var memberTotals = {
-    total: 0,
-    cleared: 0,
-    withBalance: 0,
-    expectedInstallments: 0,
-    paidInstallments: 0,
-    dueInstallments: 0,
-    totalPaid: 0,
-    totalDue: 0,
-    totalAdvances: 0,
-    totalContributedCapital: 0,
-    totalProfitShare: 0,
-    totalEquity: 0
-  };
-
-  members.forEach(function (record) {
-    var expected = amount_(recordValue_(record, ['expectedinstallments', 'expectedmonths']));
-    var paid = amount_(recordValue_(record, ['paidinstallments', 'paidmonths']));
-    var dueInstallments = amount_(recordValue_(record, ['dueinstallments', 'unpaidmonths']));
-    var dueAmount = amount_(recordValue_(record, ['totaldue', 'balance due']));
-
-    memberTotals.total += 1;
-    memberTotals.expectedInstallments += expected;
-    memberTotals.paidInstallments += paid;
-    memberTotals.dueInstallments += dueInstallments;
-    memberTotals.totalPaid += amount_(recordValue_(record, ['monthlydeposits', 'totalpaid']));
-    memberTotals.totalDue += dueAmount;
-    memberTotals.totalAdvances += amount_(recordValue_(record, ['advances', 'totaladvance', 'totaladvances']));
-    memberTotals.totalContributedCapital += amount_(recordValue_(record, ['contributedcapital']));
-    memberTotals.totalProfitShare += amount_(recordValue_(record, ['profitshare']));
-    memberTotals.totalEquity += amount_(recordValue_(record, ['totalequity', 'equity']));
-
-    if (dueAmount > 0 || dueInstallments > 0) memberTotals.withBalance += 1;
-    else memberTotals.cleared += 1;
-  });
-
-  var advanceTotals = {
-    records: 0,
-    membersWithAdvance: 0,
-    totalAmount: 0,
-    remainingQuota: 0
-  };
-  advances.forEach(function (record) {
-    var total = amount_(recordValue_(record, ['totaladvance', 'totaladvances', 'total']));
-    var remaining = amount_(recordValue_(record, ['quotaremaining', 'remainingquota', 'remaining']));
-    advanceTotals.records += 1;
-    advanceTotals.totalAmount += total;
-    advanceTotals.remainingQuota += remaining;
-    if (total > 0) advanceTotals.membersWithAdvance += 1;
-  });
-
-  var collectionRate = memberTotals.expectedInstallments > 0
-    ? Math.min(100, Math.round(memberTotals.paidInstallments / memberTotals.expectedInstallments * 100))
-    : 0;
-
-  return {
-    privacy: 'Member-level accounting records are private. Only anonymous aggregates are public.',
-    members: {
-      total: memberTotals.total,
-      cleared: memberTotals.cleared,
-      withBalance: memberTotals.withBalance,
-      totalPaid: memberTotals.totalPaid,
-      totalDue: memberTotals.totalDue,
-      totalAdvances: memberTotals.totalAdvances,
-      totalContributedCapital: memberTotals.totalContributedCapital,
-      totalProfitShare: memberTotals.totalProfitShare,
-      totalEquity: memberTotals.totalEquity,
-      averageEquity: memberTotals.total > 0 ? memberTotals.totalEquity / memberTotals.total : 0
-    },
-    collection: {
-      expectedInstallments: memberTotals.expectedInstallments,
-      paidInstallments: memberTotals.paidInstallments,
-      dueInstallments: memberTotals.dueInstallments,
-      collectionRate: collectionRate
-    },
-    advances: advanceTotals
-  };
-}
-
-function readPrivateRecords_(spreadsheet, sheetName, requiredHeaders) {
-  var sheet = spreadsheet.getSheetByName(sheetName);
-  if (!sheet || !sheet.getLastRow() || !sheet.getLastColumn()) return [];
-
-  var values = sheet.getDataRange().getDisplayValues();
-  var headerRowIndex = -1;
-  var headers = [];
-  for (var rowIndex = 0; rowIndex < values.length; rowIndex += 1) {
-    var candidate = values[rowIndex].map(function (value) { return normalize_(value); });
-    var matches = requiredHeaders.every(function (required) {
-      return candidate.some(function (header) {
-        return header === required || header.indexOf(required) >= 0;
-      });
-    });
-    if (matches) {
-      headerRowIndex = rowIndex;
-      headers = candidate;
-      break;
-    }
-  }
-  if (headerRowIndex < 0) return [];
-
-  return values.slice(headerRowIndex + 1).map(function (row) {
-    var record = {};
-    headers.forEach(function (header, index) {
-      if (header) record[header] = row[index] || '';
-    });
-    return record;
-  }).filter(function (record) {
-    var id = recordValue_(record, ['memberid', 'id']);
-    return id && normalize_(id) !== 'total' && normalize_(id) !== 'memberid';
-  });
-}
-
-function recordValue_(record, aliases) {
-  for (var aliasIndex = 0; aliasIndex < aliases.length; aliasIndex += 1) {
-    var alias = normalize_(aliases[aliasIndex]);
-    if (record[alias] !== undefined) return record[alias];
-    var keys = Object.keys(record);
-    for (var keyIndex = 0; keyIndex < keys.length; keyIndex += 1) {
-      if (keys[keyIndex].indexOf(alias) >= 0) return record[keys[keyIndex]];
-    }
-  }
-  return '';
-}
-
-function amount_(value) {
-  var cleaned = String(value === null || value === undefined ? '' : value)
-    .replace(/,/g, '')
-    .replace(/[^0-9.-]/g, '');
-  var number = parseFloat(cleaned);
-  return isFinite(number) ? number : 0;
 }
 
 /** Reads only an explicitly approved sheet and column range. */

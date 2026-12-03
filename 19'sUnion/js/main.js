@@ -294,9 +294,8 @@ const typeSpeed = 75;      // ms per character while typing
       const u = String(url || '').trim();
       return /^https:\/\//i.test(u) ? escapeHtml(u) : '';
     }
-    // Public member directory fallback — only the three fields allowed in the
-    // public directory are kept in browser code. Private sheet columns never
-    // belong in this object.
+    // Public member directory fallback — all fields from the sheet.
+    // Used when the live API is unreachable.
     const membersDirectory = [
       { member_id: "M001", name: "Mohammed Shaker Hossen", photo: "https://drive.google.com/file/d/1AzzoTf-mtGGbcdM5fx8-UVGhkKOpi9wf/view?usp=drive_link" },
       { member_id: "M002", name: "Abu Naim Bin Habib",     photo: "https://drive.google.com/file/d/1ChX2ZMHGL_Op0jLxofSljKf5hP260Vg-/view?usp=drive_link" },
@@ -308,24 +307,18 @@ const typeSpeed = 75;      // ms per character while typing
       { member_id: "M008", name: "Shahed Mohammed Jala Uddin", photo: "https://drive.google.com/file/d/1hXXvEbrRIuuJO0YXW8VdrNvZseostB7l/view?usp=drive_link" },
       { member_id: "M009", name: "Abdul Mannan",            photo: "https://drive.google.com/file/d/1q-94yWQ0scc0d6MbTZD8eeqE_-muWZmO/view?usp=drive_link" },
       { member_id: "M010", name: "Abdu Shukkur",            photo: "https://drive.google.com/file/d/1QsZ6w51xXAr9jSuShYA2_csbykTNSbhz/view?usp=drive_link" },
-      { member_id: "M011", name: "Muhammed Khukan",         photo: "https://drive.google.com/file/d/1SXCiYQ61yrB8jRsiwJAovId5bUUVDVDG/view?usp=drive_link" },
-      { member_id: "M012", name: "Asifur Rahman",            photo: "https://drive.google.com/file/d/1rll4LoZm9WCKjCOQoQn3ZSC6Dn7tCIxz/view?usp=drivesdk" },
-      { member_id: "M013", name: "Atm Tasnim",               photo: "https://drive.google.com/file/d/1HK8IVV-R5g74k1XZ1oVx_IObEVXyvV0K/view?usp=sharing" }
+      { member_id: "M011", name: "Muhammed Khukan",         photo: "https://drive.google.com/file/d/1SXCiYQ61yrB8jRsiwJAovId5bUUVDVDG/view?usp=drive_link" }
     ];
 
     // Live directory (from the sheet) — replaces the fallback above.
     let membersData = membersDirectory.slice();
 
-    // Shared Apps Script endpoint. Its memberDirectory action returns only
-    // member_id, name, and photo from the private directory sheet.
-    const MEMBER_API_URL = "https://script.google.com/macros/s/AKfycbzwXj_ai77RjPL-0Vf92U4XqaTF6sGLHvKGaut3fflxCpwdz3Anm7nPDx6s1_eUr9OU3A/exec";
-    // Only member ID, name, and photo are public. Private sheet fields are
-    // intentionally ignored even if a backend response contains them.
+    const MEMBER_API_URL = "https://script.google.com/macros/s/AKfycbyUhHfLLAudwQz9Dd80bXfQlStNrSfREoO2HaJm77teAMg8ZuuIzDVzlD7fDggRmbVW/exec";
+    // All member directory fields are public — no login required.
 
     const memberGrid = document.getElementById('member-grid');
 
-    // Builds one public card. Never render phone, email, family, NID,
-    // nominee, or address in the public directory.
+    // Builds one card. All member details are public — no login required.
     function renderMemberCard(member, index) {
       const card = document.createElement('div');
       card.className = 'member-card';
@@ -334,10 +327,31 @@ const typeSpeed = 75;      // ms per character while typing
       const photoUrl = safeImgSrc(getDirectDriveLink(member.photo));
       const imgContent = photoUrl ? `<img src="${photoUrl}" alt="${escapeHtml(member.name)}">` : `<i class="fa-solid fa-user"></i>`;
 
+      const show = (val) => val ? escapeHtml(String(val)) : '—';
+
 card.innerHTML = `
         <div class="member-img-box">${imgContent}</div>
         <div class="member-name">${escapeHtml(member.name)}</div>
         <div class="member-id-wrap"><span class="member_id">ID: ${escapeHtml(member.member_id)}</span></div>
+
+        <div class="primary-info">
+          <div class="info-item"><i class="fa-solid fa-phone"></i> <span data-field="phone">${show(member.phone)}</span></div>
+          <div class="info-item"><i class="fa-solid fa-envelope"></i> <span data-field="email">${show(member.email)}</span></div>
+        </div>
+
+        <div class="full-details open">
+          <div class="fd-inner">
+            <div class="detail-row"><span class="detail-label">Mother:</span><span class="detail-value" data-field="Mother">${show(member.Mother)}</span></div>
+            <div class="detail-row"><span class="detail-label">Father:</span><span class="detail-value" data-field="Father">${show(member.Father)}</span></div>
+            <div class="detail-row"><span class="detail-label">NID/Birth Certificate No:</span><span class="detail-value" data-field="NidBirth_No">${show(member.NidBirth_No)}</span></div>
+            <div class="detail-row"><span class="detail-label">Nominee:</span><span class="detail-value" data-field="nominee">${show(member.nominee)}</span></div>
+            <div class="detail-row"><span class="detail-label">Address:</span><span class="detail-value" data-field="address">${show(member.address)}</span></div>
+          </div>
+        </div>
+
+        <button class="view-profile-btn details-toggle" onclick="toggleProfile(this)">
+          <span>Hide Profile</span> <i class="fa-solid fa-chevron-up"></i>
+        </button>
       `;
       memberGrid.appendChild(card);
 
@@ -355,7 +369,7 @@ card.innerHTML = `
       }
     }
 
-    // Always render the public directory — photos + names + IDs only.
+    // Always render the full public directory — photos + names for everyone
     function renderMembers(list) {
       memberGrid.innerHTML = "";
       list.forEach((member, index) => renderMemberCard(member, index));
@@ -386,7 +400,7 @@ card.innerHTML = `
       if (badge) badge.textContent = 'সদস্য সংখ্যা - ' + bn + ' জন';
     }
 
-    // Kick off: everyone sees the public directory (photos + names + IDs) immediately
+    // Kick off: everyone sees the public directory (photos + names) immediately
     // from the local fallback, then the live directory replaces it as soon as
     // the API answers. The fallback carries NO pass and NO PII.
     renderMembers(membersData);
@@ -404,8 +418,9 @@ card.innerHTML = `
         const data = await res.json();
         if (!data || !data.ok || !Array.isArray(data.members) || !data.members.length) return;
 
-        // Defense in depth: accept only directory-safe fields. Phone, email,
-        // NID, nominee, parent names, and address never enter the card data.
+        // Defense in depth: the public site accepts only directory-safe fields.
+        // Phone, email, NID, nominee, parent names, and address must never be
+        // copied into the browser from a public member endpoint.
         const list = data.members
           .filter(m => m && m.member_id && m.name)
           .map(m => ({
@@ -424,6 +439,17 @@ card.innerHTML = `
     }
 
     loadLiveDirectory();
+
+function toggleProfile(button) {
+      const card = button.closest('.member-card');
+      const details = card.querySelector('.full-details');
+      const span = button.querySelector('span');
+      const isOpening = !details.classList.contains('open');
+
+      details.classList.toggle('open');
+      card.classList.toggle('active', isOpening);
+      span.innerText = isOpening ? "Hide Profile" : "View Full Profile";
+    }
 
 // Reveal on scroll for rule boxes (IntersectionObserver)
 (function initRuleReveal() {
@@ -455,7 +481,7 @@ card.innerHTML = `
       // an old dashboard snapshot can never mask the new sheet on boot.
       // Start a new cache namespace after removing direct public Sheet reads.
       // Old snapshots are intentionally ignored by the secured dashboard.
-      const CACHE_KEY = "unionAccountsCache_secure_v2";
+      const CACHE_KEY = "unionAccountsCache_secure_v1";
       const CACHE_MAX_AGE = 30 * 1000; // 30 seconds — keeps data live; cache only as offline fallback
 
       // Chart.js instances
@@ -600,7 +626,7 @@ card.innerHTML = `
           if (sheetJson && sheetJson.ok === false) {
             throw new Error(sheetJson.error || 'Sheet API returned an error');
           }
-          const raw = { publicSummary: sheetJson.publicSummary || null };
+          const raw = {};
           tabNames.forEach(function (name) {
             raw[name] = toGvizTable(sheetJson[name]);
           });
@@ -628,7 +654,7 @@ card.innerHTML = `
           if (banner) banner.style.display = 'none';
           const previousData = cachedData;
           const hadPreviousSnapshot = hasInitialData && !!previousData;
-          const tabNames = ['Summary', 'Investment', 'NetProfit', 'CashLedger'];
+          const tabNames = ['Summary', 'CurrentStatus', 'Advances', 'MemberStatus', 'Investment', 'NetProfit', 'CashLedger'];
 
           // Secure path: the Apps Script endpoint returns only approved tabs
           // and columns from the private source workbook.
@@ -644,7 +670,7 @@ card.innerHTML = `
           }
 
           const normalized = normalizeSheetData(raw);
-          if (!Object.keys(normalized.summary.targets || {}).length) {
+          if (!normalized.memberStatus.length && !normalized.currentStatus.length && !Object.keys(normalized.summary.targets || {}).length) {
             throw new Error('Live sheet returned no recognizable account records.');
           }
           cachedData = normalized;
@@ -726,7 +752,6 @@ card.innerHTML = `
       function normalizeSheetData(raw) {
         const out = {
           summary: { targets: {} },
-          publicSummary: raw.publicSummary || {},
           currentStatus: [],
           advances: [],
           memberStatus: [],
@@ -757,7 +782,43 @@ card.innerHTML = `
         out.summary.dueCount = 0;
         out.summary.totalMembers = 0;
         out.summary.avgEquity = 0;
-        out.summary.publicSummary = out.publicSummary;
+
+        const csRows = rowsFor(raw, 'CurrentStatus');
+        out.currentStatus = csRows.map(r => ({
+          month: textValue(r[0]),
+          name: textValue(r[1]),
+          status: textValue(r[2]),
+          amount: parseAmount(r[3]),
+          date: textValue(r[4]),
+          year: textValue(r[5]),
+          id: textValue(r[6])
+        })).filter(m => m.name && normalizeLabel(m.name) !== 'membername');
+
+        const advRows = rowsFor(raw, 'Advances');
+        out.advances = advRows.map(r => ({
+          id: textValue(r[0]),
+          name: textValue(r[1]),
+          adv1st: parseAmount(r[2]),
+          adv2nd: parseAmount(r[3]),
+          total: parseAmount(r[4]),
+          quotaRemaining: parseAmount(r[5]),
+          status: textValue(r[6])
+        })).filter(m => m.id && m.name && normalizeLabel(m.id) !== 'memberid' && normalizeLabel(m.id) !== 'total');
+
+        const msRows = rowsFor(raw, 'MemberStatus');
+        out.memberStatus = msRows.map(r => ({
+          id: textValue(r[0]),
+          name: textValue(r[1]),
+          expectedInstallments: parseAmount(r[2]),
+          paidInstallments: parseAmount(r[3]),
+          dueInstallments: parseAmount(r[4]),
+          monthlyDeposits: parseAmount(r[5]),
+          advances: parseAmount(r[6]),
+          contributedCapital: parseAmount(r[7]),
+          profitShare: parseAmount(r[8]),
+          totalEquity: parseAmount(r[9]),
+          totalDue: parseAmount(r[10])
+        })).filter(m => m.id && m.name && normalizeLabel(m.id) !== 'memberid' && normalizeLabel(m.id) !== 'total');
 
         const invRows = rowsFor(raw, 'Investment');
         const invHeaderIndex = findHeaderRow(invRows, row =>
@@ -810,18 +871,19 @@ card.innerHTML = `
         });
 
         const sumField = (items, field) => (items || []).reduce((sum, item) => sum + (Number(item[field]) || 0), 0);
-        const publicMembers = out.publicSummary.members || {};
-        const publicCollection = out.publicSummary.collection || {};
-        const publicAdvances = out.publicSummary.advances || {};
-        out.summary.monthlyContribution = MONTHLY_CONTRIBUTION_BDT;
-        out.summary.targets.advance = Number(publicAdvances.totalAmount) || 0;
-        out.summary.contributedCapital = Number(publicMembers.totalContributedCapital) || 0;
-        out.summary.clearedCount = Number(publicMembers.cleared) || 0;
-        out.summary.dueCount = Number(publicMembers.withBalance) || 0;
-        out.summary.totalMembers = Number(publicMembers.total) || 0;
-        out.summary.avgEquity = Number(publicMembers.averageEquity) || 0;
-        out.summary.collection = publicCollection;
-        out.summary.memberTotals = publicMembers;
+        const rates = out.memberStatus.map(member => member.paidInstallments > 0 ? member.monthlyDeposits / member.paidInstallments : 0)
+          .concat(out.memberStatus.map(member => member.dueInstallments > 0 ? member.totalDue / member.dueInstallments : 0))
+          .filter(value => value > 0).sort((a, b) => a - b);
+        out.summary.monthlyContribution = rates.length ? rates[Math.floor(rates.length / 2)] : MONTHLY_CONTRIBUTION_BDT;
+        out.summary.targets.monthlyDeposit = summaryMetrics.monthlyDeposit || out.currentStatus
+          .filter(item => getCurrentPaymentBucket(item, out.summary.monthlyContribution) === 'Paid')
+          .reduce((sum, item) => sum + (Number(item.amount) || out.summary.monthlyContribution), 0);
+        out.summary.targets.advance = sumField(out.advances, 'total');
+        out.summary.contributedCapital = sumField(out.memberStatus, 'contributedCapital');
+        out.summary.clearedCount = out.memberStatus.filter(member => member.totalDue <= 0).length;
+        out.summary.dueCount = out.memberStatus.filter(member => member.totalDue > 0).length;
+        out.summary.totalMembers = out.memberStatus.length;
+        out.summary.avgEquity = out.memberStatus.length ? sumField(out.memberStatus, 'totalEquity') / out.memberStatus.length : 0;
         const runningInvestments = out.investment.filter(item => /running|active/i.test(String(item.status)));
         out.summary.projectedReturn = sumField(runningInvestments, 'projectedProfit');
         const runningCapital = sumField(runningInvestments, 'principal');
@@ -1136,12 +1198,12 @@ card.innerHTML = `
 
         populateSummary(data.summary, instant, data.memberStatus);
         renderCurrentStatusChart(data.currentStatus, data.summary, instant);
-        renderAdvanceChart(data.advances, instant, data.summary);
+        renderAdvanceChart(data.advances, instant);
         renderInvestmentChart(data.investment, instant);
         renderProfitChart(data.netProfit || [], data.investment, instant);
         renderInvestmentPortfolioChart(data.investment || [], instant);
         populateInvestmentDetailsTable(data.investment || []);
-        renderUnpaidBalanceChart(data.memberStatus, instant, data.summary);
+        renderUnpaidBalanceChart(data.memberStatus, instant);
         populateMemberStatusTable(data.memberStatus);
         renderCashLedger(data.cashLedger || []);
         markAllChartsLoaded();
@@ -1156,30 +1218,14 @@ card.innerHTML = `
           if (instant) element.textContent = formatCurrency(value);
           else animateValue(element, value, 850);
         });
-        const collection = summary.collection || {};
-        const paid = Number(collection.paidInstallments) || 0;
-        const expected = Number(collection.expectedInstallments) || 0;
+        const members = memberStatus || [];
+        const paid = members.reduce((total, member) => total + (Number(member.paidInstallments) || 0), 0);
+        const expected = members.reduce((total, member) => total + (Number(member.expectedInstallments) || 0), 0);
         const percentage = expected ? Math.min(100, Math.round(paid / expected * 100)) : 0;
         const text = document.getElementById('acc-collect-text');
         const fill = document.getElementById('acc-collect-fill');
         if (text) text.textContent = expected ? percentage + '% · ' + paid.toLocaleString('en-US') + ' of ' + expected.toLocaleString('en-US') + ' installments' : 'No installment data available';
         if (fill) fill.style.width = percentage + '%';
-
-        const memberTotals = summary.memberTotals || {};
-        const publicValues = {
-          publicMemberCount: Number(summary.totalMembers) || 0,
-          publicClearedCount: Number(summary.clearedCount) || 0,
-          publicDueCount: Number(summary.dueCount) || 0,
-          publicTotalEquity: Number(memberTotals.totalEquity) || 0,
-          publicTotalDue: Number(memberTotals.totalDue) || 0,
-          publicAverageEquity: Number(memberTotals.averageEquity) || 0
-        };
-        Object.keys(publicValues).forEach(id => {
-          const element = document.getElementById(id);
-          if (element) element.textContent = id === 'publicMemberCount' || id === 'publicClearedCount' || id === 'publicDueCount'
-            ? publicValues[id].toLocaleString('en-US')
-            : formatCurrency(publicValues[id]);
-        });
       }
 
       function renderCurrentStatusChart(currentStatus, summary, instant) {
@@ -1193,13 +1239,8 @@ card.innerHTML = `
         const contribution = Number(summary && summary.monthlyContribution) || MONTHLY_CONTRIBUTION_BDT;
         const getBucket = item => getCurrentPaymentBucket(item, contribution);
         const paidMembers = (currentStatus || []).filter(item => getBucket(item) === 'Paid');
-        const collection = (summary && summary.collection) || {};
         if (ticker) {
-          if (!currentStatus || !currentStatus.length) {
-            const paid = Number(collection.paidInstallments) || 0;
-            const expected = Number(collection.expectedInstallments) || 0;
-            ticker.textContent = expected ? 'Collection overview · ' + paid.toLocaleString('en-US') + ' of ' + expected.toLocaleString('en-US') + ' installments paid' : 'Collection overview is not available';
-          } else if (!paidMembers.length) ticker.textContent = 'No completed payments recorded for ' + cycle + ' yet';
+          if (!paidMembers.length) ticker.textContent = currentStatus && currentStatus.length ? 'No completed payments recorded for ' + cycle + ' yet' : 'Current payment status is not available';
           else {
             let index = 0;
             const tick = () => {
@@ -1214,38 +1255,6 @@ card.innerHTML = `
             tick();
             if (paidMembers.length > 1) paidTickerTimer = setInterval(tick, 3200);
           }
-        }
-        if (!currentStatus || !currentStatus.length) {
-          const paid = Number(collection.paidInstallments) || 0;
-          const expected = Number(collection.expectedInstallments) || 0;
-          const outstanding = Math.max(0, expected - paid);
-          if (!expected) {
-            showAccountChartEmpty(canvas, 'No public collection summary is available.');
-            return;
-          }
-          if (typeof Chart === 'undefined') {
-            showAccountChartEmpty(canvas, 'Chart library is unavailable. Reload the page to try again.');
-            return;
-          }
-          prepareAccountChart(canvas);
-          currentStatusChartInstance = new Chart(canvas.getContext('2d'), {
-            type: 'doughnut',
-            data: {
-              labels: ['Paid installments', 'Outstanding installments'],
-              datasets: [{ data: [paid, outstanding], backgroundColor: ['#18b78d', '#fb7185'], borderColor: '#111827', borderWidth: 4 }]
-            },
-            options: {
-              responsive: true,
-              maintainAspectRatio: false,
-              cutout: '68%',
-              animation: { duration: instant ? 0 : 700, easing: 'easeOutQuart' },
-              plugins: {
-                legend: { position: 'bottom', labels: { color: '#cbd5e1', padding: 16, usePointStyle: true } },
-                tooltip: { callbacks: { label: context => ' ' + context.label + ': ' + Number(context.raw || 0).toLocaleString('en-US') } }
-              }
-            }
-          });
-          return;
         }
         if (!currentStatus || !currentStatus.length) {
           showAccountChartEmpty(canvas, 'No current payment status is available in the sheet.');
@@ -1315,37 +1324,12 @@ card.innerHTML = `
         });
       }
 
-      function renderAdvanceChart(advances, instant, summary) {
+      function renderAdvanceChart(advances, instant) {
         const canvas = document.getElementById('advanceChart');
         if (advanceChartInstance) { advanceChartInstance.destroy(); advanceChartInstance = null; }
         if (!canvas) return;
         const records = advances || [];
-        if (!records.length) {
-          const advanceSummary = (summary && summary.publicSummary && summary.publicSummary.advances) || {};
-          const total = Number(advanceSummary.totalAmount) || 0;
-          const remaining = Number(advanceSummary.remainingQuota) || 0;
-          if (!total && !remaining) { showAccountChartEmpty(canvas, 'No public advance summary is available.'); return; }
-          if (typeof Chart === 'undefined') { showAccountChartEmpty(canvas, 'Chart library is unavailable. Reload the page to try again.'); return; }
-          prepareAccountChart(canvas);
-          advanceChartInstance = new Chart(canvas.getContext('2d'), {
-            type: 'doughnut',
-            data: {
-              labels: ['Advance received', 'Remaining quota'],
-              datasets: [{ data: [total, remaining], backgroundColor: ['#18b78d', '#f5b942'], borderColor: '#111827', borderWidth: 4 }]
-            },
-            options: {
-              responsive: true,
-              maintainAspectRatio: false,
-              cutout: '68%',
-              animation: { duration: instant ? 0 : 700, easing: 'easeOutQuart' },
-              plugins: {
-                legend: { position: 'bottom', labels: { color: '#cbd5e1', padding: 16, usePointStyle: true } },
-                tooltip: { callbacks: { label: context => ' ' + context.label + ': ' + formatCurrency(context.raw) } }
-              }
-            }
-          });
-          return;
-        }
+        if (!records.length) { showAccountChartEmpty(canvas, 'No member advance records are available in the sheet.'); return; }
         if (typeof Chart === 'undefined') { showAccountChartEmpty(canvas, 'Chart library is unavailable. Reload the page to try again.'); return; }
         prepareAccountChart(canvas);
         const compact = setAdvanceChartHeight(records.length);
@@ -1740,35 +1724,14 @@ card.innerHTML = `
         drawTable();
       }
 
-      function renderUnpaidBalanceChart(memberStatus, instant, summary) {
+      function renderUnpaidBalanceChart(memberStatus, instant) {
         const canvas = document.getElementById('unpaidBalanceChart');
         if (unpaidBalanceChartInstance) { unpaidBalanceChartInstance.destroy(); unpaidBalanceChartInstance = null; }
         if (!canvas) return;
         const dueMembers = (memberStatus || []).filter(member => Number(member.totalDue) > 0).sort((a, b) => b.totalDue - a.totalDue);
         const box = canvas.closest('.chart-box');
         if (box) box.style.height = Math.max(250, dueMembers.length * 31 + 76) + 'px';
-        if (!dueMembers.length) {
-          const totalDue = Number(summary && summary.memberTotals && summary.memberTotals.totalDue) || 0;
-          if (!totalDue) { showAccountChartEmpty(canvas, 'No outstanding public balance is available.'); return; }
-          if (typeof Chart === 'undefined') { showAccountChartEmpty(canvas, 'Chart library is unavailable. Reload the page to try again.'); return; }
-          if (box) box.style.height = '250px';
-          prepareAccountChart(canvas);
-          const context = canvas.getContext('2d');
-          const gradient = context.createLinearGradient(0, 0, 320, 0);
-          gradient.addColorStop(0, '#fb7185');
-          gradient.addColorStop(1, '#e11d48');
-          unpaidBalanceChartInstance = new Chart(context, {
-            type: 'bar',
-            data: { labels: ['Total outstanding balance'], datasets: [{ label: 'Outstanding balance', data: [totalDue], backgroundColor: gradient, borderRadius: 5, maxBarThickness: 26 }] },
-            options: {
-              indexAxis: 'y', responsive: true, maintainAspectRatio: false,
-              animation: { duration: instant ? 0 : 700, easing: 'easeOutQuart' },
-              plugins: { legend: { display: false }, tooltip: { callbacks: { label: context => ' Outstanding: ' + formatCurrency(context.raw) } } },
-              scales: { x: { beginAtZero: true, grid: { color: 'rgba(255,255,255,0.06)' }, ticks: { color: '#94a3b8', callback: value => formatCurrency(value) } }, y: { grid: { display: false }, ticks: { color: '#e2e8f0', font: { size: 10, weight: '600' } } } }
-            }
-          });
-          return;
-        }
+        if (!dueMembers.length) { showAccountChartEmpty(canvas, 'All recorded member balances are up to date.'); return; }
         if (typeof Chart === 'undefined') { showAccountChartEmpty(canvas, 'Chart library is unavailable. Reload the page to try again.'); return; }
         prepareAccountChart(canvas);
         const context = canvas.getContext('2d');

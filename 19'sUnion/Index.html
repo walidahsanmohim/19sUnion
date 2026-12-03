@@ -282,7 +282,7 @@
                 </p>
                 <div class="mt-4 flex flex-wrap gap-2">
                   <!-- MANUAL POLICY CONSTANTS — not in the sheet: update by hand if policy changes -->
-                  <span class="rounded-full bg-emerald-500/10 px-3 py-1 text-xs font-semibold text-emerald-300 border border-emerald-500/30" id="memberCountBadge">সদস্য সংখ্যা - ১৩ জন</span>
+                  <span class="rounded-full bg-emerald-500/10 px-3 py-1 text-xs font-semibold text-emerald-300 border border-emerald-500/30" id="memberCountBadge">সদস্য সংখ্যা - ১১ জন</span>
                   <span class="rounded-full bg-amber-500/10 px-3 py-1 text-xs font-semibold text-amber-300 border border-amber-500/30">মাসিক তহবিল - ১,৫০০ টাকা</span>
                   <span class="rounded-full bg-cyan-500/10 px-3 py-1 text-xs font-semibold text-cyan-300 border border-cyan-500/30">বিনিয়োগের মেয়াদ - ২০২৬-২০৩০</span>
                 </div>
@@ -388,14 +388,14 @@
                 Our Core <span class="text-transparent bg-clip-text bg-gradient-to-r from-blue-400 to-cyan-400">Members</span>
               </h2>
               <p class="text-slate-400 mt-3 max-w-xl text-sm md:text-base leading-relaxed">
-                Public directory showing only member photos, names, and IDs. Private profile information is not displayed publicly.
+                Public directory showing photos, names, and IDs. Profile details are visible to the owner only.
               </p>
             </div>
 
             <!-- Stats summary -->
             <div class="grid grid-cols-3 gap-3 md:gap-4 shrink-0">
               <div class="text-center rounded-2xl border border-slate-800 bg-slate-950/70 px-4 py-3">
-                <div class="text-xl md:text-2xl font-black text-blue-400" id="memberCountStat">13</div>
+                <div class="text-xl md:text-2xl font-black text-blue-400" id="memberCountStat">11</div>
                 <div class="text-[10px] uppercase tracking-wider text-slate-500 font-semibold mt-1">Members</div>
               </div>
               <div class="text-center rounded-2xl border border-slate-800 bg-slate-950/70 px-4 py-3">
@@ -410,8 +410,67 @@
           </div>
         </div>
 
+<!-- Separate owner access; member photos, names, and IDs stay public. -->
+        <div class="flex justify-end mb-6">
+          <button id="viewer-access-btn" class="viewer-access-btn" onclick="toggleViewerLogin(true)">
+            <i class="fa-solid fa-user-shield"></i> Owner Access
+          </button>
+        </div>
+
         <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-7" id="member-grid">
-          <!-- Member cards show only the public photo, name, and member ID. -->
+          <!-- Member cards always show photo, name, and ID; details are owner-protected. -->
+        </div>
+
+        <!-- ===== OWNER LOGIN MODAL ===== -->
+        <div id="viewer-login-modal" class="viewer-login-modal" style="display:none;">
+          <div class="viewer-login-card">
+            <button class="viewer-modal-close" onclick="toggleViewerLogin(false)" aria-label="Close"><i class="fa-solid fa-times"></i></button>
+            <h3 class="viewer-modal-title">🔐 Owner Login</h3>
+            <p class="viewer-modal-sub">Owner credentials reveal all member profiles for a short, read-only session.</p>
+            <div class="viewer-form-group mb-3">
+              <label class="viewer-field-label" for="owner-pass">Owner Pass</label>
+              <input type="password" id="owner-pass" class="viewer-input" placeholder="Enter owner pass" autocomplete="off" onkeydown="if(event.key==='Enter'){event.preventDefault();handleOwnerLogin();}">
+            </div>
+            <div class="viewer-form-group mb-4">
+              <label class="viewer-field-label" for="owner-key">Secret Key</label>
+              <input type="password" id="owner-key" class="viewer-input" placeholder="Enter secret key" autocomplete="off" onkeydown="if(event.key==='Enter'){event.preventDefault();handleOwnerLogin();}">
+            </div>
+            <div class="viewer-form-actions flex gap-2">
+              <button class="viewer-login-btn" onclick="handleOwnerLogin()"><i class="fa-solid fa-sign-in"></i> Unlock All Cards</button>
+              <button class="viewer-cancel-btn" onclick="toggleViewerLogin(false)"><i class="fa-solid fa-times"></i> Cancel</button>
+            </div>
+            <div id="viewer-login-msg" class="viewer-msg mt-3 text-sm"></div>
+          </div>
+        </div>
+
+        <!-- ===== ALL MEMBER DETAILS (owner session only, read-only) ===== -->
+        <div id="all-members-details" class="all-members-details" style="display:none; margin-top:2rem;">
+          <div class="all-members-header flex flex-col md:flex-row justify-between items-end gap-3 mb-4">
+            <div>
+              <h3 class="all-members-title">📋 Owner View — All Member Details</h3>
+              <p class="all-members-sub">All cards are open for this owner session. Read-only; no edit or delete access.</p>
+            </div>
+            <button class="viewer-logout-btn" onclick="viewerLogout()"><i class="fa-solid fa-sign-out-alt"></i> Logout</button>
+          </div>
+          <div class="overflow-x-auto rounded-2xl border border-slate-800 bg-slate-950/60 shadow-[0_10px_40px_rgba(0,0,0,0.35)]">
+            <table class="all-members-table w-full text-left border-collapse">
+              <thead>
+                <tr class="border-b border-slate-800">
+                  <th class="all-members-th px-4 py-3 text-xs font-bold text-slate-400 uppercase">Member ID</th>
+                  <th class="all-members-th px-4 py-3 text-xs font-bold text-slate-400 uppercase">Name</th>
+                  <th class="all-members-th px-4 py-3 text-xs font-bold text-slate-400 uppercase">Phone</th>
+                  <th class="all-members-th px-4 py-3 text-xs font-bold text-slate-400 uppercase">Email</th>
+                  <th class="all-members-th px-4 py-3 text-xs font-bold text-slate-400 uppercase">Father's Name</th>
+                  <th class="all-members-th px-4 py-3 text-xs font-bold text-slate-400 uppercase">Mother's Name</th>
+                  <th class="all-members-th px-4 py-3 text-xs font-bold text-slate-400 uppercase">NID / Birth No</th>
+                  <th class="all-members-th px-4 py-3 text-xs font-bold text-slate-400 uppercase">Nominee</th>
+                  <th class="all-members-th px-4 py-3 text-xs font-bold text-slate-400 uppercase">Address</th>
+                  <th class="all-members-th px-4 py-3 text-xs font-bold text-slate-400 uppercase">Access</th>
+                </tr>
+              </thead>
+              <tbody id="all-members-table-body"></tbody>
+            </table>
+          </div>
         </div>
       </section>
     </div>
@@ -431,7 +490,7 @@
             Live Collection, Investment, Profit and Member status — powered by the 19's Union records.
           </p>
           <p class="acc-fresh" aria-live="polite"><span id="acc-fresh-dot" class="fresh-dot"></span><span id="acc-fresh-text">Loading…</span></p>
-          <!-- Collection rate: anonymous total paid vs expected, calculated server-side -->
+          <!-- Collection rate: total paid vs expected across all members (from MemberStatus) -->
           <div class="acc-collect" role="status" aria-live="polite">
             <div class="acc-collect-meta"><span>Collection rate</span><span id="acc-collect-text">—</span></div>
             <div class="acc-collect-bar"><span id="acc-collect-fill"></span></div>
@@ -488,26 +547,42 @@
             <div class="acc-icon" style="background:rgba(24,183,141,.15);color:#18B78D"><i class="fa-solid fa-vault"></i></div>
             <div class="acc-info"><h3>Remaining Cash</h3><div class="acc-value" id="remainingCash">৳0</div><div class="acc-trend" style="color:#94a3b8">On Hand</div></div>
           </div>
-          <!-- div7: Anonymous collection summary (spans 3 cols, 2 rows) -->
+          <!-- div7: Current Status Chart (spans 3 cols, 2 rows) -->
           <div class="div7 acc-panel">
-            <h2><i class="fa-solid fa-chart-pie"></i> Collection Overview</h2>
+            <h2><i class="fa-solid fa-user-group"></i> Current Payments by Member</h2>
             <div class="paid-ticker">
               <span class="paid-ticker-icon"><i class="fa-solid fa-circle-check"></i></span>
-              <span class="paid-ticker-text" id="paidTickerText">Loading collection summary…</span>
+              <span class="paid-ticker-text" id="paidTickerText">Loading payments…</span>
             </div>
-            <div class="chart-box"><canvas id="currentStatusChart" role="img" aria-label="Anonymous collection summary showing paid and outstanding installments"></canvas></div>
+            <div class="chart-box"><canvas id="currentStatusChart" role="img" aria-label="All members are listed; paid members have outlined contribution bars, while unpaid or partial members have no bar"></canvas></div>
           </div>
-          <!-- div8: Anonymous member aggregates; individual records remain private -->
-          <div class="div8 acc-panel">
-            <h2><i class="fa-solid fa-shield-halved" aria-hidden="true"></i> Member Accounts Summary</h2>
-            <p class="investment-summary-note">Individual names, IDs, payment rows, advances and equity amounts are restricted to the private accounting workbook.</p>
-            <div class="public-account-summary" aria-label="Anonymous member accounting totals">
-              <div><span>Total members</span><strong id="publicMemberCount">—</strong></div>
-              <div><span>Cleared accounts</span><strong id="publicClearedCount">—</strong></div>
-              <div><span>Accounts with balance</span><strong id="publicDueCount">—</strong></div>
-              <div><span>Total equity</span><strong id="publicTotalEquity">—</strong></div>
-              <div><span>Total due</span><strong id="publicTotalDue">—</strong></div>
-              <div><span>Average equity</span><strong id="publicAverageEquity">—</strong></div>
+          <!-- div8: Member Status Table (spans 3 cols, 2 rows) -->
+          <div class="div8 ms-panel">
+            <div class="acc-panel-heading">
+              <h2><i class="fa-solid fa-list-check" aria-hidden="true"></i> Member Status</h2>
+              <div class="acc-panel-tools" role="group" aria-label="Member table filters">
+                <label class="sr-only" for="accMemberSearch">Search members</label>
+                <input id="accMemberSearch" class="acc-search acc-select" type="search" placeholder="Search member or ID…" autocomplete="off">
+                <label class="sr-only" for="accMemberFilterSelect">Filter member status</label>
+                <select id="accMemberFilterSelect" class="acc-select">
+                  <option value="all">All members</option>
+                  <option value="paid">Paid / cleared</option>
+                  <option value="unpaid">With balance due</option>
+                </select>
+              </div>
+            </div>
+            <div class="acc-table-wrap">
+              <table class="acc-table">
+                <colgroup><col style="width:14%"></colgroup>
+                <colgroup><col style="width:7%"><col style="width:7%"><col style="width:12%"><col style="width:5%"><col style="width:5%"></colgroup>
+                <colgroup><col style="width:9%"><col style="width:8%"><col style="width:8%"><col style="width:11%"><col style="width:14%"></colgroup>
+                <thead>
+                  <tr class="acc-table-groups"><th scope="col" rowspan="2">Member</th><th scope="colgroup" colspan="5">Payment Status</th><th scope="colgroup" colspan="5">Member Capital &amp; Profit</th></tr>
+                  <tr><th scope="col">Status</th><th scope="col">Expected mo.</th><th scope="col">Paid Progress</th><th scope="col">Unpaid mo.</th><th scope="col">Paid mo.</th><th scope="col">Total Paid</th><th scope="col">Total Adv.</th><th scope="col">Profit Share</th><th scope="col">Contributed Capital</th><th scope="col">Total Equity</th></tr>
+                </thead>
+                <tbody id="memberStatusTable"><tr><td colspan="11" class="acc-table-empty">Loading member data…</td></tr></tbody>
+                <tfoot id="memberStatusTotals"></tfoot>
+              </table>
             </div>
           </div>
           <!-- div9: Investment Allocation Pie (spans 2 rows) -->
@@ -520,10 +595,10 @@
               </div>
             </div>
           </div>
-          <!-- div10: Anonymous advances summary (spans 2 rows) -->
+          <!-- div10: Advances Chart (spans 2 rows) -->
           <div class="div10 acc-panel">
-            <h2><i class="fa-solid fa-hand-holding-dollar"></i> Advance Summary</h2>
-            <div class="chart-box"><canvas id="advanceChart" role="img" aria-label="Anonymous advance received and remaining quota summary"></canvas></div>
+            <h2><i class="fa-solid fa-hand-holding-dollar"></i> Advance Progress by Member</h2>
+            <div class="chart-box"><canvas id="advanceChart" role="img" aria-label="All members are listed; a half-height gradient bar shows one advance, a full-height bar shows both, and members with no advance have no bar"></canvas></div>
           </div>
           <!-- div11: Profit Chart (spans 3 cols, 2 rows) -->
           <div class="div11 acc-panel">
@@ -543,10 +618,10 @@
               </table>
             </div>
           </div>
-          <!-- div13: Anonymous outstanding balance summary -->
+          <!-- div13: Unpaid Balance by Member (ranked for follow-up) -->
           <div class="div13 acc-panel">
-            <h2><i class="fa-solid fa-scale-unbalanced-flip" aria-hidden="true"></i> Outstanding Balance Summary</h2>
-            <div class="chart-box"><canvas id="unpaidBalanceChart" role="img" aria-label="Anonymous total outstanding balance in BDT"></canvas></div>
+            <h2><i class="fa-solid fa-hand-holding-dollar" aria-hidden="true"></i> Unpaid Balance by Member</h2>
+            <div class="chart-box"><canvas id="unpaidBalanceChart" role="img" aria-label="Unpaid balance in BDT per member, calculated as unpaid monthly deposits multiplied by 1,500 taka"></canvas></div>
           </div>
           <!-- div14: Cash Ledger (inflow / outflow history) -->
           <div class="div14 acc-panel acc-cash-ledger">

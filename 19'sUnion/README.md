@@ -40,17 +40,9 @@ are not rendered as transactions.
 Copy `backend/apps-script/Code.gs` into the spreadsheet’s Apps Script project,
 deploy it as a Web App executing as the owner with access for anyone, then put
 the resulting `/exec` URL into `SCRIPT_API_URL` in `js/main.js`. Keep the source
-spreadsheet’s sharing set to Restricted. The endpoint returns only union-level
-dashboard tabs and columns; it never returns formulas, hidden sheets, arbitrary
-workbook tabs, or member-level accounting rows.
-
-`MemberStatus`, `Advances`, and `CurrentStatus` are read inside Apps Script only
-to calculate anonymous totals such as collection rate, account counts, total
-due, total equity, and advance totals. Member names, IDs, payment rows,
-individual advances, and individual equity amounts never leave the server.
-Detailed member accounting remains available only in the restricted workbook;
-the public site does not pretend that a browser-side login is a security
-boundary.
+spreadsheet’s sharing set to Restricted. The endpoint returns only the approved
+dashboard tabs and columns; it never returns formulas, hidden sheets, or
+arbitrary workbook tabs.
 
 The dashboard polls for fresh data every 30 seconds while Accounts is visible;
 there is no push connection, so an edit becomes visible on the next poll. Run
